@@ -692,6 +692,32 @@ function parseCsvSamples(text) {
   return out;
 }
 
+// ═══════════════════════════════════════════════════════════════
+// AUTOGUARDADO — IndexedDB (aguanta fotos; localStorage se queda corto)
+// ═══════════════════════════════════════════════════════════════
+const IDB_NAME = "columna-estratigrafica", IDB_STORE = "estado", IDB_KEY = "actual";
+let _idbP = null;
+function idb() {
+  if (!_idbP) _idbP = new Promise((res, rej) => {
+    if (!("indexedDB" in window)) { rej(new Error("sin IndexedDB")); return; }
+    const r = indexedDB.open(IDB_NAME, 1);
+    r.onupgradeneeded = () => r.result.createObjectStore(IDB_STORE);
+    r.onsuccess = () => res(r.result);
+    r.onerror = () => rej(r.error);
+  });
+  return _idbP;
+}
+function idbReq(mode, fn) {
+  return idb().then(db => new Promise((res, rej) => {
+    const tx = db.transaction(IDB_STORE, mode);
+    const r = fn(tx.objectStore(IDB_STORE));
+    tx.oncomplete = () => res(r.result);
+    tx.onerror = tx.onabort = () => rej(tx.error);
+  }));
+}
+const idbGet = key => idbReq("readonly", s => s.get(key));
+const idbSet = (key, val) => idbReq("readwrite", s => s.put(val, key));
+
 function downloadFile(filename, content, mime = "text/csv;charset=utf-8") {
   downloadBlob(filename, new Blob([content], { type: mime }));
 }
@@ -706,8 +732,71 @@ function downloadBlob(filename, blob) {
 // ═══════════════════════════════════════════════════════════════
 // GEO — UTM → lat/long (WGS84, Transverse Mercator inverso)
 // ═══════════════════════════════════════════════════════════════
-function utmToLatLon(easting, northing, zone, isSouth) {
-  const a = 6378137.0, f = 1 / 298.257223563, k0 = 0.9996;
+// Elipsoides de los datums que ofrece el formulario.
+const ELL = {
+  wgs84:    { a: 6378137.0, f: 1 / 298.257223563 },  // WGS84 / SIRGAS-Chile (GRS80, Δ < 1 mm)
+  intl1924: { a: 6378388.0, f: 1 / 297 },            // PSAD56 (Internacional 1924)
+  sa1969:   { a: 6378160.0, f: 1 / 298.25 },         // SAD69 (Sudamericano 1969)
+};
+// Datum → elipsoide + traslación geocéntrica a WGS84 (3 parámetros), con los
+// juegos EPSG propios de Chile por franja de latitud (exactitud EPSG: PSAD56 ±17 m,
+// SAD69 ±4–7 m). Al sur de 43°30'S PSAD56 no tiene juego chileno: se usa el general «PSAD56 to WGS 84 (1)», ±42 m.
+//   PSAD56: «PSAD56 to WGS 84» (15) N de 26°S, (16) 26–36°S, (17) 36–43°30'S
+//   SAD69 : «SAD69 to WGS 84» (17) N de 32°S, (18) 32–36°S, (19) 36–43°30'S, (20) más al sur
+function datumParams(datum, latHint) {
+  const d = String(datum || "").toUpperCase().replace(/[\s-]/g, "");
+  const lat = isFinite(latHint) ? latHint : -33;
+  const p = (ell, dx, dy, dz) => ({ ell, dx, dy, dz });
+  if (d === "PSAD56") {
+    if (lat > -26) return p(ELL.intl1924, -302, 272, -360);
+    if (lat > -36) return p(ELL.intl1924, -328, 340, -329);
+    if (lat > -43.5) return p(ELL.intl1924, -352, 403, -287);
+    return p(ELL.intl1924, -288, 175, -376);
+  }
+  if (d === "SAD69") {
+    if (lat > -32) return p(ELL.sa1969, -59, -11, -52);
+    if (lat > -36) return p(ELL.sa1969, -64, 0, -32);
+    if (lat > -43.5) return p(ELL.sa1969, -72, 10, -32);
+    return p(ELL.sa1969, -79, 13, -14);
+  }
+  return null; // WGS84, SIRGAS-Chile o vacío: sin cambio
+}
+function geodToEcef(lat, lon, ell) {
+  const e2 = ell.f * (2 - ell.f), φ = lat * Math.PI / 180, λ = lon * Math.PI / 180;
+  const N = ell.a / Math.sqrt(1 - e2 * Math.sin(φ) ** 2);
+  return [N * Math.cos(φ) * Math.cos(λ), N * Math.cos(φ) * Math.sin(λ), N * (1 - e2) * Math.sin(φ)];
+}
+function ecefToGeod(x, y, z, ell) {
+  const e2 = ell.f * (2 - ell.f), p = Math.hypot(x, y);
+  let φ = Math.atan2(z, p * (1 - e2));
+  for (let i = 0; i < 6; i++) {
+    const N = ell.a / Math.sqrt(1 - e2 * Math.sin(φ) ** 2);
+    const h = p / Math.cos(φ) - N;
+    φ = Math.atan2(z, p * (1 - e2 * N / (N + h)));
+  }
+  return { lat: φ * 180 / Math.PI, lon: Math.atan2(y, x) * 180 / Math.PI };
+}
+// UTM en el datum de la ficha → lat/lon WGS84 (para Google Earth)
+function utmToWgs84(E, N, zone, isSouth, datum) {
+  const p0 = datumParams(datum, isSouth ? -30 : 10);
+  if (!p0) return utmToLatLon(E, N, zone, isSouth);
+  const g0 = utmToLatLon(E, N, zone, isSouth, p0.ell);
+  const p = datumParams(datum, g0.lat);
+  const g = utmToLatLon(E, N, zone, isSouth, p.ell);
+  const [x, y, z] = geodToEcef(g.lat, g.lon, p.ell);
+  return ecefToGeod(x + p.dx, y + p.dy, z + p.dz, ELL.wgs84);
+}
+// lat/lon WGS84 (GPS) → UTM en el datum de la ficha
+function wgs84ToUtm(lat, lon, zone, isSouth, datum) {
+  const p = datumParams(datum, lat);
+  if (!p) return latLonToUtm(lat, lon, zone, isSouth);
+  const [x, y, z] = geodToEcef(lat, lon, ELL.wgs84);
+  const g = ecefToGeod(x - p.dx, y - p.dy, z - p.dz, p.ell);
+  return latLonToUtm(g.lat, g.lon, zone, isSouth, p.ell);
+}
+
+function utmToLatLon(easting, northing, zone, isSouth, ell = ELL.wgs84) {
+  const a = ell.a, f = ell.f, k0 = 0.9996;
   const e2 = f * (2 - f), e1sq = e2 / (1 - e2);
   const x = easting - 500000.0;
   let y = northing; if (isSouth) y -= 10000000.0;
@@ -741,8 +830,8 @@ function utmBearing(E1, N1, E2, N2) {
 }
 
 // Lat/Lon (WGS84) -> UTM. Devuelve {E, N, zone, isSouth}.
-function latLonToUtm(lat, lon, forceZone, forceSouth) {
-  const a = 6378137.0, f = 1 / 298.257223563, k0 = 0.9996;
+function latLonToUtm(lat, lon, forceZone, forceSouth, ell = ELL.wgs84) {
+  const a = ell.a, f = ell.f, k0 = 0.9996;
   const e2 = f * (2 - f), eP2 = e2 / (1 - e2);
   const zone = forceZone || Math.floor((lon + 180) / 6) + 1;
   const isSouth = (forceSouth != null) ? forceSouth : (lat < 0);
@@ -1778,6 +1867,50 @@ function ColumnaEstratigrafica() {
 
   const showToast = msg => { setToast(msg); setTimeout(() => setToast(""), 2400); };
 
+  // ── Autoguardado local (IndexedDB) ─────────────────────────────
+  // Al abrir: recupera la última columna. Después: guarda 600 ms tras cada
+  // cambio y de inmediato cuando la app pasa a segundo plano (el SO puede matarla).
+  const [restored, setRestored] = useState(false);
+  const saveErrShown = useRef(false);
+  const snapRef = useRef(null);
+  snapRef.current = { v: 1, meta, units, samples, draft: editId ? null : f };
+  const persist = () => {
+    if (!snapRef.current) return;
+    idbSet(IDB_KEY, { ...snapRef.current, savedAt: new Date().toISOString() }).catch(() => {
+      if (!saveErrShown.current) {
+        saveErrShown.current = true;
+        showToast("⚠ Este navegador no permite autoguardar: usá 💾 GUARDAR");
+      }
+    });
+  };
+  useEffect(() => {
+    if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+    idbGet(IDB_KEY).then(d => {
+      if (!d || typeof d !== "object") return;
+      const us = Array.isArray(d.units) ? d.units.map(u => ({ ...DF, ...u, id: `u${nextId++}` })) : [];
+      const ss = Array.isArray(d.samples) ? d.samples.map(s => ({ ...s, id: `s${nextId++}` })) : [];
+      setUnits(us); setSamples(ss);
+      if (d.meta && typeof d.meta === "object") setMeta({ ...DEFAULT_META, ...d.meta });
+      if (d.draft && typeof d.draft === "object") setF({ ...DF, ...d.draft });
+      if (us.length) showToast(`✓ Columna recuperada · ${us.length} unidades`);
+    }).catch(() => {}).finally(() => setRestored(true));
+  }, []);
+  useEffect(() => {
+    if (!restored) return;
+    const t = setTimeout(persist, 600);
+    return () => clearTimeout(t);
+  }, [restored, meta, units, samples, f, editId]);
+  useEffect(() => {
+    if (!restored) return;
+    const onHide = () => { if (document.visibilityState === "hidden") persist(); };
+    document.addEventListener("visibilitychange", onHide);
+    window.addEventListener("pagehide", persist);
+    return () => {
+      document.removeEventListener("visibilitychange", onHide);
+      window.removeEventListener("pagehide", persist);
+    };
+  }, [restored]);
+
   // ── Handlers ─────────────────────────────────────────────────
   // El espesor que dibuja la columna depende del modo:
   //  - "manual"  → toma directamente u.thickness (m)
@@ -1792,9 +1925,25 @@ function ColumnaEstratigrafica() {
     const t = parseFloat(u.thickness);
     return (isFinite(t) && t > 0) ? t : null;
   };
-  const doAdd = () => {
+  // Badgley con resultado negativo = relación pendiente/buzamiento mal elegida
+  // (o datos inconsistentes): no se acepta, aunque |e| parezca razonable.
+  const negBadgley = u => {
+    if (u.thicknessMode === "manual") return false;
+    const r = unitGeometry(u);
+    return !!(r && isFinite(r.espesor) && r.espesor < 0);
+  };
+  const thicknessBlocked = () => {
+    if (negBadgley(f)) {
+      showToast("⚠ Espesor negativo: revisá la relación pendiente/buzamiento");
+      setPanelTab("thickness"); return true;
+    }
     const t = realFor(f);
-    if (t == null || t <= 0) { showToast("⚠ Cargá rumbo, manteo, dh y Δh (o espesor manual)"); return; }
+    if (t == null || t <= 0) { showToast("⚠ Cargá rumbo, manteo, dh y Δh (o espesor manual)"); return true; }
+    return false;
+  };
+  const doAdd = () => {
+    if (thicknessBlocked()) return;
+    const t = realFor(f);
     setUnits(p => [...p, { ...f, id: `u${nextId++}`, thickness: t }]);
     // Repite ciertos campos cómodos en la nueva unidad, y precarga azTraza con el azimut UTM
     setF(p => ({ ...DF, lithoId: p.lithoId, grainSize: p.grainSize,
@@ -1805,8 +1954,8 @@ function ColumnaEstratigrafica() {
                  signChoice: p.signChoice }));
   };
   const doSave = () => {
+    if (thicknessBlocked()) return;
     const t = realFor(f);
-    if (t == null || t <= 0) { showToast("⚠ Cargá rumbo, manteo, dh y Δh (o espesor manual)"); return; }
     setUnits(p => p.map(u => u.id === editId ? { ...f, id: editId, thickness: t } : u));
     setEditId(null); setF(DF);
   };
@@ -1943,10 +2092,11 @@ function ColumnaEstratigrafica() {
     }
     const zone = parseInt(meta.utmZone, 10) || 19;
     const isSouth = (meta.utmHemi || "S").toUpperCase() !== "N";
-    const start = utmToLatLon(E, N, zone, isSouth);
+    // Google Earth trabaja en WGS84: las UTM se transforman desde el datum de la ficha
+    const start = utmToWgs84(E, N, zone, isSouth, meta.datum);
     const E2 = parseFloat(meta.utmE2), N2 = parseFloat(meta.utmN2);
     const hasEnd = isFinite(E2) && isFinite(N2);
-    const end = hasEnd ? utmToLatLon(E2, N2, zone, isSouth) : null;
+    const end = hasEnd ? utmToWgs84(E2, N2, zone, isSouth, meta.datum) : null;
     const az = hasEnd ? utmBearing(E, N, E2, N2)
       : (isFinite(parseFloat(meta.azimuth)) ? parseFloat(meta.azimuth) : null);
     let pngBytes = null;
@@ -2021,7 +2171,8 @@ function ColumnaEstratigrafica() {
     navigator.geolocation.getCurrentPosition(pos => {
       const zone = parseInt(meta.utmZone, 10) || Math.floor((pos.coords.longitude + 180) / 6) + 1;
       const isSouth = (meta.utmHemi || "S").toUpperCase() !== "N";
-      const u = latLonToUtm(pos.coords.latitude, pos.coords.longitude, zone, isSouth);
+      // El GPS entrega WGS84: se pasa al datum elegido en la ficha (PSAD56, SAD69…)
+      const u = wgs84ToUtm(pos.coords.latitude, pos.coords.longitude, zone, isSouth, meta.datum);
       onOk(u, pos.coords);
     }, err => {
       showToast(`⚠ GPS: ${err.message || "no disponible"}`);
@@ -2038,7 +2189,7 @@ function ColumnaEstratigrafica() {
         ? { elevation: coords.altitude.toFixed(0) } : {}),
     }));
     const acc = coords.accuracy != null ? ` · ±${Math.round(coords.accuracy)} m` : "";
-    showToast(`✓ GPS ${which === "base" ? "base" : "techo"}: E ${u.E.toFixed(0)} / N ${u.N.toFixed(0)}${acc}`);
+    showToast(`✓ GPS ${which === "base" ? "base" : "techo"} (${meta.datum || "WGS84"}): E ${u.E.toFixed(0)} / N ${u.N.toFixed(0)}${acc}`);
   });
 
   const printColumn = () => {
@@ -2354,7 +2505,7 @@ function ColumnaEstratigrafica() {
                       </span>
                     </div>
                     {g && g.espesor < 0 && (
-                      <div style={{ color: T.danger, fontSize: 10, marginTop: 3 }}>⚠ Valor negativo — revisá la relación pendiente/buzamiento</div>
+                      <div style={{ color: T.danger, fontSize: 10, marginTop: 3 }}>⚠ Valor negativo ({g.espesor.toFixed(2)} m) — revisá la relación pendiente/buzamiento. No se puede agregar así.</div>
                     )}
                     {g && isFinite(g.espesor) && (
                       <div style={{ fontSize: 9.5, color: T.text3, fontFamily: SERIF,
@@ -2398,13 +2549,14 @@ function ColumnaEstratigrafica() {
             {/* Chip de espesor — conectado al tab Espesor */}
             {(() => {
               const t = realFor(f);
-              const hasVal = t != null && t > 0;
+              const neg = negBadgley(f);
+              const hasVal = t != null && t > 0 && !neg;
               return (
                 <button type="button" onClick={() => setPanelTab("thickness")}
                   style={{
                     width: "100%", padding: "9px 12px", cursor: "pointer",
-                    background: hasVal ? "#E3EEDD" : "#FFF3E0",
-                    border: `1px solid ${hasVal ? T.green : T.gold}`,
+                    background: hasVal ? "#E3EEDD" : neg ? "#F8D8CC" : "#FFF3E0",
+                    border: `1px solid ${hasVal ? T.green : neg ? T.danger : T.gold}`,
                     borderRadius: 4, display: "flex", alignItems: "center",
                     justifyContent: "space-between", gap: 8,
                     transition: "all .12s",
@@ -2412,6 +2564,7 @@ function ColumnaEstratigrafica() {
                   <span style={{ fontFamily: MONO, fontSize: 12, color: T.text, fontWeight: 600 }}>
                     {hasVal
                       ? <>📐 Espesor: {t.toFixed(2)} m <span style={{ fontWeight: 400, fontSize: 10, color: T.text3 }}>({f.thicknessMode === "manual" ? "manual" : "Badgley"})</span></>
+                      : neg ? <>⚠ Espesor negativo — revisar</>
                       : <>⚠ Sin espesor — configurar</>}
                   </span>
                   <span style={{ fontSize: 11, color: hasVal ? T.green : T.gold, fontWeight: 600 }}>→</span>
