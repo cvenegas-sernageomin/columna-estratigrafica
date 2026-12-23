@@ -1256,7 +1256,7 @@ var Vista3D = {
     });
   },
   agregarPlano(o) {
-    const pl = this.host.ext().planos, p = { id: "p" + this.id(), nombre: o.nombre || `Plano ${pl.length + 1}`, color: this.COLORES[(pl.length + 3) % this.COLORES.length], visible: true, ...o };
+    const pl = this.host.ext().planos, p = { id: "p" + this.id(), color: this.COLORES[(pl.length + 3) % this.COLORES.length], visible: true, ...o, nombre: o.nombre || `Plano ${pl.length + 1}` };
     this.plSel = p.id; this.fuerza = ["pl"]; this.host.setExt((e) => ({ planos: [...e.planos, p] }));
   },
 
