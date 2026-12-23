@@ -37,8 +37,10 @@ No requiere Node ni npm: el build es solo PowerShell + las librerías de `vendor
 columna-estratigrafica/
 ├─ src/
 │  ├─ app.jsx          ← código de la app (única fuente de verdad)
+│  ├─ 3d/              ← cálculo, relieve y vista 3D (JavaScript normal)
 │  └─ template.html    ← cáscara HTML + pantalla de carga
-├─ vendor/             ← React, ReactDOM y Babel (para uso offline)
+├─ vendor/             ← React, ReactDOM, Babel, Three.js y geotiff.js (para uso offline)
+├─ test/               ← `node test/test-geo3d.js` comprueba el cálculo 3D
 ├─ build.ps1           ← genera el HTML final
 ├─ dist/
 │  └─ Columna_Estratigrafica.html   ← ⭐ archivo a compartir
@@ -65,9 +67,24 @@ columna-estratigrafica/
 - **Pestaña de Ubicación / Metadatos** con coordenadas **UTM** (datum, huso,
   hemisferio), proyecto, localidad, autor, fecha, cota y azimut.
 
+### Varias columnas, 3D y correlación (v5)
+
+- **Proyecto con varias columnas**: crear, duplicar, borrar y agregar desde `.col.json`.
+- **⬢ 3D**: cada columna sobre el relieve, como poste vertical o sobre la ladera
+  (contactos ubicados con las medidas de terreno, con el manteo o en proporción; la app
+  dice cuál usó y muestra el error de cierre). Base y techo se pueden fijar tocando el cerro.
+- **Planos**: por rumbo y manteo, desde una unidad o por tres o más puntos tocados. Se
+  dibuja su traza sobre el relieve y se indica a qué altura cortaría cada columna.
+- **Correlaciones**: tocando contactos en 3D o en el panel **⇌ Correlación**, nivelado por
+  cota o por un nivel de referencia; exporta SVG, PNG y PDF.
+- **Relieve**: global (~30 m) o un GeoTIFF propio (WGS84, SIRGAS, PSAD56, SAD69).
+  «Descargar zona» lo guarda para usar sin señal.
+
 ### Formatos de archivo
 
-- **Guardar / Abrir proyecto** (`.col.json`): formato nativo, **sin pérdida**
+- **Proyecto con varias columnas** (`.cols.json`): columnas, correlaciones y planos.
+
+- **Guardar / Abrir una columna** (`.col.json`): formato nativo, **sin pérdida**
   (incluye fotos y metadata). Es el recomendado para seguir trabajando.
 - **CSV**: importar / exportar (con template y guía integrada). No guarda fotos.
 - **SVG**: columna vectorial para informes.

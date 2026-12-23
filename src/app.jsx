@@ -727,7 +727,7 @@ function parseCsvSamples(text) {
 // ═══════════════════════════════════════════════════════════════
 // AUTOGUARDADO — IndexedDB (aguanta fotos; localStorage se queda corto)
 // ═══════════════════════════════════════════════════════════════
-const IDB_NAME = "columna-estratigrafica", IDB_STORE = "estado", IDB_KEY = "actual";
+const IDB_NAME = "columna-estratigrafica", IDB_STORE = "estado", IDB_KEY = "actual"; // "actual": la columna única de v4.5; se migra y no se borra
 let _idbP = null;
 function idb() {
   if (!_idbP) _idbP = new Promise((res, rej) => {
@@ -748,7 +748,14 @@ function idbReq(mode, fn) {
   }));
 }
 const idbGet = key => idbReq("readonly", s => s.get(key));
-const idbSet = (key, val) => idbReq("readwrite", s => s.put(val, key));
+// Varias escrituras y borrados en una sola transacción (o se guarda todo o nada)
+const idbTx = (puts, dels) => idb().then(db => new Promise((res, rej) => {
+  const tx = db.transaction(IDB_STORE, "readwrite"), st = tx.objectStore(IDB_STORE);
+  puts.forEach(([k, v]) => st.put(v, k));
+  dels.forEach(k => st.delete(k));
+  tx.oncomplete = () => res();
+  tx.onerror = tx.onabort = () => rej(tx.error);
+}));
 
 function downloadFile(filename, content, mime = "text/csv;charset=utf-8") {
   downloadBlob(filename, new Blob([content], { type: mime }));
@@ -1136,11 +1143,11 @@ function compressPhoto(file, maxDim = 1000, quality = 0.8) {
 // ═══════════════════════════════════════════════════════════════
 // SVG PATTERN DEFS
 // ═══════════════════════════════════════════════════════════════
-function SvgDefs({ totalH, spx }) {
+function SvgDefs({ totalH, spx, pre = "" }) {
   const SPX = spx;
   return (
     <defs>
-      <clipPath id="colclip">
+      <clipPath id={`${pre}colclip`}>
         <rect x={CX} y={MT} width={CW} height={totalH * SPX} />
       </clipPath>
       <clipPath id="colclip2">
@@ -1680,6 +1687,178 @@ function SvgDefs({ totalH, spx }) {
 }
 
 // ═══════════════════════════════════════════════════════════════
+// COLUMNA LITOLÓGICA — unidades, contactos y marco (sin pistas ni textos)
+// La usan el editor, la textura del 3D y el panel de correlación. Dibuja desde
+// (CX, MT); `pre` distingue el recorte cuando hay varias columnas en la página.
+// ═══════════════════════════════════════════════════════════════
+function ColumnaLitologica({ units, spx, edgeStyle, pre = "" }) {
+  const SPX = spx;
+  let acc = 0;
+  const cumH = units.map(u => { const c = acc; acc += u.thickness; return c; });
+  const totalH = units.reduce((s, u) => s + u.thickness, 0);
+  const yOf = d => MT + (totalH - d) * SPX;
+  return (
+    <>
+        <g clipPath={`url(#${pre}colclip)`}>
+          {units.map((u, i) => {
+            const topY = yOf(cumH[i] + u.thickness);
+            const hpx  = u.thickness * SPX;
+            const li   = findL(u.lithoId);
+            const gi   = findG(u.grainSize);
+            const isCov = u.lithoId === "covered";
+            const uw   = isCov ? CW * GRAIN[0][2] : CW * gi[2];
+            const hasInter = u.lithoId2 && u.lithoId2 !== u.lithoId;
+            const mw = hasInter ? Math.max(uw, CW * findG(findL(u.lithoId2)[3])[2]) : uw;
+            const modOverlays = (() => {
+              const els = [];
+              const maxCm = u.thickness * 100;
+              if (u.modTecho?.type) {
+                const mT = MOD_TYPES.find(m => m[0] === u.modTecho.type);
+                if (mT) {
+                  const hm = Math.min(u.modTecho.cm, maxCm) / 100 * SPX;
+                  els.push(
+                    <rect key="mt" x={CX} y={topY} width={mw} height={hm}
+                      fill={`url(#${mT[2]})`} fillOpacity="0.72"/>,
+                    <line key="mtl" x1={CX} y1={topY + hm} x2={CX + mw} y2={topY + hm}
+                      stroke="#5C3D1A" strokeWidth="0.8" strokeDasharray="3,2"/>
+                  );
+                }
+              }
+              if (u.modMuro?.type) {
+                const mM = MOD_TYPES.find(m => m[0] === u.modMuro.type);
+                if (mM) {
+                  const hm = Math.min(u.modMuro.cm, maxCm) / 100 * SPX;
+                  els.push(
+                    <rect key="mm" x={CX} y={topY + hpx - hm} width={mw} height={hm}
+                      fill={`url(#${mM[2]})`} fillOpacity="0.72"/>,
+                    <line key="mml" x1={CX} y1={topY + hpx - hm} x2={CX + mw} y2={topY + hpx - hm}
+                      stroke="#5C3D1A" strokeWidth="0.8" strokeDasharray="3,2"/>
+                  );
+                }
+              }
+              return els;
+            })();
+
+            if (!hasInter) {
+              // Cubierto / sin afloramiento → franja angosta, fondo blanco, cruz
+              if (isCov) {
+                return (
+                  <g key={u.id}>
+                    <rect x={CX} y={topY} width={CW} height={hpx}
+                      fill={T.card} opacity="0.94" />
+                    <rect x={CX} y={topY} width={uw} height={hpx}
+                      fill="white" stroke={T.border} strokeWidth="0.6" />
+                    {hpx > 10 && <>
+                      <line x1={CX + 2} y1={topY + 2} x2={CX + uw - 2} y2={topY + hpx - 2}
+                        stroke={T.text3} strokeWidth="0.9" />
+                      <line x1={CX + uw - 2} y1={topY + 2} x2={CX + 2} y2={topY + hpx - 2}
+                        stroke={T.text3} strokeWidth="0.9" />
+                    </>}
+                  </g>
+                );
+              }
+              if (edgeStyle === "freehand") {
+                const xr = Math.min(CX + uw, CX + CW - EDGE_MARGIN);
+                return (
+                  <g key={u.id}>
+                    <rect x={CX} y={topY} width={CW} height={hpx}
+                      fill={T.card} opacity="0.94" />
+                    <path d={freehandUnitPath(CX, xr, topY, hpx, i + 1)}
+                      fill={`url(#${li[2]})`} />
+                    {modOverlays}
+                  </g>
+                );
+              }
+              return (
+                <g key={u.id}>
+                  <rect x={CX} y={topY} width={uw} height={hpx} fill={`url(#${li[2]})`} />
+                  {uw < CW && (
+                    <rect x={CX + uw} y={topY} width={CW - uw} height={hpx}
+                      fill={T.card} opacity="0.94" />
+                  )}
+                  {modOverlays}
+                </g>
+              );
+            }
+
+            // Intercalated package — alternating horizontal bands.
+            // Cada litología conserva el ancho de SU granulometría → perfil dentado.
+            const li2    = findL(u.lithoId2);
+            const ratio  = u.lithoRatio ?? 0.5;
+            const uwA    = uw;
+            const uwB    = CW * findG(li2[3])[2];
+            const fh = edgeStyle === "freehand";
+            // Capas {isA, y (techo), h} en px: por rangos min–máx o por proporción.
+            let layers;
+            const ranged = interBeds(u, SPX);
+            if (ranged) {
+              layers = ranged.beds.map(c => ({ isA: c.isA, y: topY + hpx - c.bot - c.h, h: c.h }));
+            } else {
+              const nCyc   = Math.max(2, Math.min(28, Math.floor(hpx / 30)));
+              const isThin = u.beddingTrend === "thinning";
+              // Estrato decreciente: k=0 (techo, delgado) → k=nCyc-1 (base, grueso)
+              // Peso de banda k: (k+1) — crece hacia la base.
+              const totalW = isThin ? nCyc * (nCyc + 1) / 2 : 0;
+              layers = [];
+              let yPos = topY;
+              for (let k = 0; k < nCyc; k++) {
+                const cycH_k = isThin ? hpx * (k + 1) / totalW : hpx / nCyc;
+                layers.push({ isA: true,  y: yPos, h: cycH_k * ratio },
+                            { isA: false, y: yPos + cycH_k * ratio, h: cycH_k * (1 - ratio) });
+                yPos += cycH_k;
+              }
+            }
+            const bands = layers.map((c, j) => {
+              const w    = c.isA ? uwA : uwB;
+              const fill = `url(#${c.isA ? li[2] : li2[2]})`;
+              const fs   = Math.max(1, Math.min(2.8, 26 / Math.max(2, c.h)));
+              const as   = Math.max(0.7, Math.min(1, c.h / 22));
+              return (
+                <g key={`${u.id}-c${j}`}>
+                  {fh
+                    ? <path fill={fill} d={freehandUnitPath(CX, Math.min(CX + w, CX + CW - EDGE_MARGIN),
+                        c.y, c.h, c.isA ? i + 1 : i + 101, fs, as)} />
+                    : <rect x={CX} y={c.y} width={w} height={c.h} fill={fill} />}
+                  <line x1={CX} y1={c.y + c.h} x2={CX + Math.max(uwA, uwB)} y2={c.y + c.h}
+                    stroke="rgba(0,0,0,0.22)" strokeWidth="0.4" />
+                </g>
+              );
+            });
+            return (
+              <g key={u.id}>
+                <rect x={CX} y={topY} width={CW} height={hpx}
+                  fill={T.card} opacity="0.94" />
+                {bands}
+                {modOverlays}
+              </g>
+            );
+          })}
+        </g>
+
+        {units.map((u, i) => {
+          if (i === 0) return null;
+          const y = yOf(cumH[i]);
+          // Ancho del contacto = max entre la unidad inferior (i) y la superior (i-1)
+          const uwU = u.lithoId === "covered" ? CW * GRAIN[0][2] : CW * findG(u.grainSize)[2];
+          const uwP = units[i-1].lithoId === "covered" ? CW * GRAIN[0][2] : CW * findG(units[i-1].grainSize)[2];
+          const cx2 = CX + Math.max(uwU, uwP);
+          return (
+            <path key={`c${u.id}`} d={cPath(u.contactBottom, CX, cx2, y)}
+              fill="none" stroke={cClr(u.contactBottom)}
+              strokeWidth={cWid(u.contactBottom)} strokeLinecap="round"
+              strokeDasharray={cDash(u.contactBottom)} />
+          );
+        })}
+
+        <rect x={CX} y={MT} width={CW} height={totalH * SPX}
+          fill="none" stroke={T.ink} strokeWidth="1.2" />
+        <line x1={CX} y1={MT} x2={CX + CW} y2={MT}
+          stroke={T.ink} strokeWidth="2.4" />
+    </>
+  );
+}
+
+// ═══════════════════════════════════════════════════════════════
 // LITHOLOGY PICKER — dropdown con grupos colapsables
 // ═══════════════════════════════════════════════════════════════
 function LithoPicker({ value, onChange, exclude }) {
@@ -1794,6 +1973,84 @@ const DEFAULT_META = {
   elevation: "", azimuth: "", description: "",
 };
 let nextId = 1;
+// uid: identidad permanente de una unidad (los id se renuevan al abrir). A él
+// apuntan las correlaciones: se crea al agregar/duplicar/importar y no cambia más.
+const newUid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+
+function normUnits(arr) {
+  const vistos = new Set();
+  return arr.map(u => {
+    const uid = u.uid && !vistos.has(u.uid) ? String(u.uid) : newUid();
+    vistos.add(uid);
+    return {
+      ...DF, ...u, id: `u${nextId++}`, uid,
+      lithoId: normalizeLithoId(u.lithoId) || DF.lithoId,
+      lithoId2: normalizeLithoId(u.lithoId2),
+      thickness: parseFloat(u.thickness) || 0,
+      structSymbols: Array.isArray(u.structSymbols) ? u.structSymbols : [],
+      traceIchnos:   Array.isArray(u.traceIchnos) ? u.traceIchnos.filter(s => ICHNO_TYPES.some(t => t[0] === s)) : [],
+      bioturbIndex:  u.bioturbIndex != null ? Math.min(6, Math.max(0, parseInt(u.bioturbIndex, 10) || 0)) : null,
+      contactBottom: CONTACT_ALIAS[u.contactBottom] || u.contactBottom || DF.contactBottom,
+      environment:   LEGACY_ENV_ALIAS[u.environment] || u.environment || "",
+    };
+  }).filter(u => u.thickness > 0);
+}
+function normSamples(arr) {
+  const validST = new Set(SAMPLE_TYPES.map(t => t[0]));
+  return (Array.isArray(arr) ? arr : []).map(s => {
+    const o = { id: `s${nextId++}`, height: parseFloat(s.height) || 0,
+      code: String(s.code || ""), type: validST.has(s.type) ? s.type : "otra" };
+    if (s.utmE != null && s.utmN != null && String(s.utmE).trim() && String(s.utmN).trim()) {
+      o.utmE = String(s.utmE); o.utmN = String(s.utmN);
+    }
+    return o;
+  }).filter(s => s.code);
+}
+const nuevaCol = (o = {}) => ({ id: "c" + newUid(), meta: { ...DEFAULT_META, ...(o.meta || {}) },
+  units: normUnits(Array.isArray(o.units) ? o.units : []), samples: normSamples(o.samples) });
+// Base o techo de la ficha en WGS84 ({lat, lon}); null si falta o no es una UTM posible
+function puntoWgs(meta, lado) {
+  const E = parseFloat(lado === "techo" ? meta.utmE2 : meta.utmE), N = parseFloat(lado === "techo" ? meta.utmN2 : meta.utmN);
+  if (!(E > 100000 && E < 1000000 && N > 0 && N < 10000000)) return null;
+  return utmToWgs84(E, N, parseInt(meta.utmZone, 10) || 19, (meta.utmHemi || "S").toUpperCase() !== "N", meta.datum);
+}
+const nombreLito = u => findL(u.lithoId)[1]
+  + (u.lithoId2 && u.lithoId2 !== u.lithoId ? " c/ " + findL(u.lithoId2)[1] : "");
+
+// Dibuja la columna litológica en un canvas (textura del 3D), con las mismas
+// tramas del editor. La proporción no representa el ancho de nada: es solo gráfica.
+async function texturaColumna(units, edgeStyle) {
+  const H = Geo3D.espesorTotal(units), alto = 700, div = document.createElement("div");
+  const root = ReactDOM.createRoot(div);
+  ReactDOM.flushSync(() => root.render(
+    <svg xmlns="http://www.w3.org/2000/svg" width={CW} height={alto} viewBox={`${CX} ${MT} ${CW} ${alto}`}>
+      <SvgDefs totalH={H} spx={alto / H} />
+      <ColumnaLitologica units={units} spx={alto / H} edgeStyle={edgeStyle} />
+    </svg>));
+  const xml = new XMLSerializer().serializeToString(div.firstChild);
+  root.unmount();
+  const img = new Image();
+  await new Promise((ok, mal) => { img.onload = ok; img.onerror = () => mal(new Error("no se pudo dibujar la columna"));
+    img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(xml); });
+  const k = 2.8, cv = document.createElement("canvas");
+  cv.width = Math.round(CW * k); cv.height = Math.round(alto * k);
+  const c = cv.getContext("2d");
+  c.fillStyle = T.card; c.fillRect(0, 0, cv.width, cv.height);
+  c.drawImage(img, 0, 0, cv.width, cv.height);
+  c.strokeStyle = T.ink; c.lineWidth = 6; c.strokeRect(3, 3, cv.width - 6, cv.height - 6);
+  return cv;
+}
+const nombreCol = (c, i) => (c.meta.locality || c.meta.project || "").trim() || `Columna ${i + 1}`;
+// Lo que el proyecto guarda además de las columnas. `fallas` queda reservado.
+const EXT0 = { correlaciones: [], planos: [], fallas: [], vista: {} };
+const normExt = d => ({
+  correlaciones: (Array.isArray(d.correlaciones) ? d.correlaciones : [])
+    .filter(c => c && c.id && c.refs && typeof c.refs === "object"),
+  planos: (Array.isArray(d.planos) ? d.planos : [])
+    .filter(p => p && p.id && [p.lat, p.lon, p.z, p.dip, p.dir].every(Number.isFinite)),
+  fallas: Array.isArray(d.fallas) ? d.fallas : [],
+  vista: d.vista && typeof d.vista === "object" ? d.vista : {},
+});
 
 // ═══════════════════════════════════════════════════════════════
 // MAIN COMPONENT
@@ -1809,6 +2066,15 @@ function ColumnaEstratigrafica() {
   const [panelTab,   setPanelTab]   = useState("units");
   const [meta,       setMeta]       = useState(DEFAULT_META);
   const [samples,    setSamples]    = useState([]);
+  // Proyecto: `cols` guarda todas las columnas; la activa vive en meta/units/samples
+  // (los estados de siempre) y su copia en `cols` puede estar atrasada: usar `todas`.
+  const [cols,       setCols]       = useState(() => [nuevaCol()]);
+  const [activeId,   setActiveId]   = useState(() => cols[0].id);
+  const [ext,        setExtRaw]     = useState(EXT0);
+  const [modo,       setModo]       = useState("");      // "" editor · "3d" · "panel"
+  const setExt = patch => setExtRaw(p => ({ ...p, ...(typeof patch === "function" ? patch(p) : patch) }));
+  const todas = useMemo(() => cols.map(c => c.id === activeId ? { ...c, meta, units, samples } : c),
+    [cols, activeId, meta, units, samples]);
   const [scaleMode,  setScaleMode]  = useState("auto");
   const [edgeStyle,  setEdgeStyle]  = useState("freehand");
   const [vw,         setVw]         = useState(typeof window !== "undefined" ? window.innerWidth : 1200);
@@ -1905,33 +2171,68 @@ function ColumnaEstratigrafica() {
   const [restored, setRestored] = useState(false);
   const saveErrShown = useRef(false);
   const snapRef = useRef(null);
-  snapRef.current = { v: 1, meta, units, samples, draft: editId ? null : f };
+  snapRef.current = { cols: todas, activeId, ext, draft: editId ? null : f };
+  const guardadas = useRef(new Map());   // id → columna tal como quedó en disco
   const persist = () => {
-    if (!snapRef.current) return;
-    idbSet(IDB_KEY, { ...snapRef.current, savedAt: new Date().toISOString() }).catch(() => {
+    const s = snapRef.current;
+    if (!s) return;
+    const puts = [["proyecto", { v: 2, orden: s.cols.map(c => c.id), activa: s.activeId, ...s.ext,
+      draft: s.draft, savedAt: new Date().toISOString() }]];
+    // cada columna en su clave: solo se reescribe (con sus fotos) la que cambió
+    const nuevas = s.cols.filter(c => {
+      const g = guardadas.current.get(c.id);
+      return !g || g.meta !== c.meta || g.units !== c.units || g.samples !== c.samples;
+    });
+    nuevas.forEach(c => puts.push(["col:" + c.id, c]));
+    const ids = new Set(s.cols.map(c => c.id));
+    const dels = [...guardadas.current.keys()].filter(id => !ids.has(id));
+    idbTx(puts, dels.map(id => "col:" + id)).then(() => {
+      nuevas.forEach(c => guardadas.current.set(c.id, c));
+      dels.forEach(id => guardadas.current.delete(id));
+    }).catch(() => {
       if (!saveErrShown.current) {
         saveErrShown.current = true;
         showToast("⚠ Este navegador no permite autoguardar: usá 💾 GUARDAR");
       }
     });
   };
+  // Pone una columna en el editor. `lista` = columnas del proyecto si además cambian.
+  const irA = (id, lista = todas) => {
+    const c = lista.find(x => x.id === id) || lista[0];
+    setCols(lista); setActiveId(c.id);
+    setMeta(c.meta); setUnits(c.units); setSamples(c.samples);
+    if (editId) { setEditId(null); setF(DF); }
+  };
   useEffect(() => {
     if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
-    idbGet(IDB_KEY).then(d => {
-      if (!d || typeof d !== "object") return;
-      const us = Array.isArray(d.units) ? d.units.map(u => ({ ...DF, ...u, id: `u${nextId++}` })) : [];
-      const ss = Array.isArray(d.samples) ? d.samples.map(s => ({ ...s, id: `s${nextId++}` })) : [];
-      setUnits(us); setSamples(ss);
-      if (d.meta && typeof d.meta === "object") setMeta({ ...DEFAULT_META, ...d.meta });
-      if (d.draft && typeof d.draft === "object") setF({ ...DF, ...d.draft });
-      if (us.length) showToast(`✓ Columna recuperada · ${us.length} unidades`);
-    }).catch(() => {}).finally(() => setRestored(true));
+    (async () => {
+      const p = await idbGet("proyecto");
+      let lista = [], activa = null, draft = null;
+      if (p && Array.isArray(p.orden)) {
+        const leidas = await Promise.all(p.orden.map(id => idbGet("col:" + id)));
+        const faltan = leidas.filter(c => !c).length;
+        lista = leidas.filter(Boolean).map(c => ({ ...nuevaCol(c), id: c.id }));
+        lista.forEach(c => guardadas.current.set(c.id, c));
+        activa = p.activa; draft = p.draft;
+        setExtRaw(normExt(p));
+        if (faltan) showToast(`⚠ ${faltan} columna(s) no se pudieron recuperar`);
+      } else {
+        const d = await idbGet(IDB_KEY);           // v4.5: una sola columna
+        if (d && typeof d === "object") { lista = [nuevaCol(d)]; draft = d.draft; }
+      }
+      if (!lista.length) return;
+      irA(activa, lista);
+      if (draft && typeof draft === "object") setF({ ...DF, ...draft });
+      const nu = lista.reduce((n, c) => n + c.units.length, 0);
+      if (nu) showToast(lista.length > 1 ? `✓ Proyecto recuperado · ${lista.length} columnas`
+        : `✓ Columna recuperada · ${nu} unidades`);
+    })().catch(() => {}).finally(() => setRestored(true));
   }, []);
   useEffect(() => {
     if (!restored) return;
     const t = setTimeout(persist, 600);
     return () => clearTimeout(t);
-  }, [restored, meta, units, samples, f, editId]);
+  }, [restored, todas, activeId, ext, f, editId]);
   useEffect(() => {
     if (!restored) return;
     const onHide = () => { if (document.visibilityState === "hidden") persist(); };
@@ -1976,7 +2277,7 @@ function ColumnaEstratigrafica() {
   const doAdd = () => {
     if (thicknessBlocked()) return;
     const t = realFor(f);
-    setUnits(p => [...p, { ...f, id: `u${nextId++}`, thickness: t }]);
+    setUnits(p => [...p, { ...f, id: `u${nextId++}`, uid: newUid(), thickness: t }]);
     // Repite ciertos campos cómodos en la nueva unidad, y precarga azTraza con el azimut UTM
     setF(p => ({ ...DF, lithoId: p.lithoId, grainSize: p.grainSize,
                  lithoId2: p.lithoId2, lithoRatio: p.lithoRatio,
@@ -2022,7 +2323,7 @@ function ColumnaEstratigrafica() {
     const i = p.findIndex(u => u.id === id);
     if (i < 0) return p;
     const a = [...p];
-    a.splice(i + 1, 0, { ...p[i], id: `u${nextId++}` });
+    a.splice(i + 1, 0, { ...p[i], id: `u${nextId++}`, uid: newUid() });
     return a;
   });
   const doClear = () => {
@@ -2054,7 +2355,7 @@ function ColumnaEstratigrafica() {
       const ratioRaw = parseFloat(r.lithoRatio);
       const lithoRatio = (isFinite(ratioRaw) && ratioRaw >= 0.1 && ratioRaw <= 0.9) ? ratioRaw : 0.5;
       return {
-        id: `u${nextId++}`,
+        id: `u${nextId++}`, uid: newUid(),
         thickness: t,
         lithoId,
         lithoId2,
@@ -2145,50 +2446,76 @@ function ColumnaEstratigrafica() {
     showToast(`✓ KMZ exportado${az != null ? ` · azimut ${Math.round(az)}°` : ""}`);
   };
 
-  // ── Proyecto (.col.json) — guardado sin pérdida, incluye fotos ──
+  // ── Columnas del proyecto ──
+  const agregarCols = (nuevas, msg) => {
+    // una columna vacía en el editor se reemplaza en vez de acumularse
+    const base = units.length || samples.length || meta.locality ? todas : todas.filter(c => c.id !== activeId);
+    irA(nuevas[0].id, [...base, ...nuevas]);
+    showToast(msg);
+  };
+  const colNueva = () => {
+    const { project, author, date, datum, utmZone, utmHemi } = meta;
+    const c = nuevaCol({ meta: { project, author, date, datum, utmZone, utmHemi } });
+    irA(c.id, [...todas, c]); setPanelTab("meta"); setMobileView("edit");
+    showToast("✓ Columna nueva: cargá su ubicación y sus unidades");
+  };
+  const colDuplicar = () => {
+    const c = nuevaCol({ meta: { ...meta, locality: ((meta.locality || "Columna") + " (copia)") }, units, samples });
+    irA(c.id, [...todas, c]); showToast("✓ Columna duplicada");
+  };
+  const colBorrar = () => {
+    const n = ext.correlaciones.filter(k => k.refs[activeId]).length;
+    if (!confirm(`¿Borrar la columna «${nombreCol({ meta }, todas.findIndex(c => c.id === activeId))}» del proyecto?`
+      + (n ? ` También sale de ${n} correlación(es).` : "") + " No se puede deshacer.")) return;
+    const resto = todas.filter(c => c.id !== activeId);
+    setExt(p => ({ correlaciones: p.correlaciones.map(k => {
+      const refs = { ...k.refs }; delete refs[activeId]; return { ...k, refs };
+    }) }));
+    irA(null, resto.length ? resto : [nuevaCol()]); showToast("Columna borrada");
+  };
+
+  // ── Archivos sin pérdida, con fotos: .col.json (una columna) y .cols.json (proyecto) ──
   const baseName = ((meta.locality || meta.project || "proyecto").trim() || "proyecto")
     .replace(/[^\w\-]+/g, "_").slice(0, 60);
-  const exportJson = () => {
+  const exportCol = () => {
     if (units.length === 0) { showToast("⚠ No hay nada que guardar"); return; }
     const data = { app: "columna-estratigrafica", version: 3,
       savedAt: new Date().toISOString(), meta, units, samples };
     downloadFile(baseName + ".col.json", JSON.stringify(data, null, 2), "application/json");
-    showToast("✓ Proyecto guardado (.col.json)");
+    showToast("✓ Columna guardada (.col.json)");
+  };
+  const exportJson = () => {
+    if (todas.length === 1 && !ext.correlaciones.length && !ext.planos.length) { exportCol(); return; }
+    const data = { app: "columna-estratigrafica", tipo: "proyecto", version: 4,
+      savedAt: new Date().toISOString(), activa: activeId, columnas: todas, ...ext };
+    downloadFile(((meta.project || "").trim().replace(/[^\w\-]+/g, "_").slice(0, 60) || "proyecto") + ".cols.json",
+      JSON.stringify(data), "application/json");
+    showToast(`✓ Proyecto guardado · ${todas.length} columnas (.cols.json)`);
   };
   const onJsonChosen = async e => {
-    const file = e.target.files?.[0]; if (!file) return;
-    try {
-      const data = JSON.parse(await file.text());
-      const arr = Array.isArray(data.units) ? data.units : (Array.isArray(data) ? data : null);
-      if (!arr) throw new Error("formato");
-      const parsed = arr.map(u => ({
-        ...DF, ...u, id: `u${nextId++}`,
-        lithoId: normalizeLithoId(u.lithoId) || DF.lithoId,
-        lithoId2: normalizeLithoId(u.lithoId2),
-        thickness: parseFloat(u.thickness) || 0,
-        structSymbols: Array.isArray(u.structSymbols) ? u.structSymbols : [],
-        traceIchnos:   Array.isArray(u.traceIchnos) ? u.traceIchnos.filter(s => ICHNO_TYPES.some(t => t[0] === s)) : [],
-        bioturbIndex:  u.bioturbIndex != null ? Math.min(6, Math.max(0, parseInt(u.bioturbIndex, 10) || 0)) : null,
-        contactBottom: CONTACT_ALIAS[u.contactBottom] || u.contactBottom || DF.contactBottom,
-        environment:   LEGACY_ENV_ALIAS[u.environment] || u.environment || "",
-      })).filter(u => u.thickness > 0);
-      if (!parsed.length) { showToast("⚠ El archivo no tiene unidades válidas"); return; }
-      setUnits(parsed); setEditId(null); setF(DF);
-      if (data.meta && typeof data.meta === "object") setMeta(m => ({ ...DEFAULT_META, ...data.meta }));
-      const validST = new Set(SAMPLE_TYPES.map(t => t[0]));
-      setSamples(Array.isArray(data.samples)
-        ? data.samples.map(s => {
-            const o = { id: `s${nextId++}`, height: parseFloat(s.height) || 0,
-              code: String(s.code || ""), type: validST.has(s.type) ? s.type : "otra" };
-            if (s.utmE != null && s.utmN != null && String(s.utmE).trim() && String(s.utmN).trim()) {
-              o.utmE = String(s.utmE); o.utmN = String(s.utmN);
-            }
-            return o;
-          }).filter(s => s.code)
-        : []);
-      showToast(`✓ Proyecto abierto · ${parsed.length} unidades`);
-    } catch { showToast("⚠ Archivo de proyecto inválido"); }
+    const files = [...(e.target.files || [])], sueltas = [];
     e.target.value = "";
+    for (const file of files) {
+      try {
+        const data = JSON.parse(await file.text());
+        if (Array.isArray(data.columnas)) {
+          const lista = data.columnas.map(c => ({ ...nuevaCol(c), id: String(c.id || "c" + newUid()) }));
+          if (!lista.length) throw new Error("vacío");
+          if (todas.some(c => c.units.length) &&
+              !confirm(`Abrir «${file.name}» reemplaza el proyecto actual (${todas.length} columna(s)). ¿Continuar?`)) return;
+          setExtRaw(normExt(data)); irA(data.activa, lista);
+          showToast(`✓ Proyecto abierto · ${lista.length} columnas`);
+          return;
+        }
+        const arr = Array.isArray(data.units) ? data.units : (Array.isArray(data) ? data : null);
+        if (!arr) throw new Error("formato");
+        const c = nuevaCol({ meta: data.meta, units: arr, samples: data.samples });
+        if (!c.units.length) { showToast("⚠ El archivo no tiene unidades válidas"); continue; }
+        sueltas.push(c);
+      } catch { showToast(`⚠ Archivo inválido: ${file.name}`); }
+    }
+    if (sueltas.length) agregarCols(sueltas, sueltas.length > 1 ? `✓ ${sueltas.length} columnas agregadas al proyecto`
+      : `✓ Columna abierta · ${sueltas[0].units.length} unidades`);
   };
   // ── GPS → autocompleta UTM (base o techo) ──
   // Núcleo GPS reutilizable: pide posición y entrega UTM ya convertido a onOk(u, coords).
@@ -2223,6 +2550,51 @@ function ColumnaEstratigrafica() {
     const acc = coords.accuracy != null ? ` · ±${Math.round(coords.accuracy)} m` : "";
     showToast(`✓ GPS ${which === "base" ? "base" : "techo"} (${meta.datum || "WGS84"}): E ${u.E.toFixed(0)} / N ${u.N.toFixed(0)}${acc}`);
   });
+
+  // ── Correlaciones ──
+  const [corrSel, setCorrSel] = useState(null);
+  // Toca un contacto: lo suma a la correlación elegida (o lo quita si ya estaba);
+  // sin correlación elegida, empieza una nueva.
+  const tocarContacto = (colId, ref) => {
+    const sel = ext.correlaciones.find(k => k.id === corrSel);
+    if (!sel) {
+      const n = ext.correlaciones.length, id = "k" + newUid();
+      setExt(p => ({ correlaciones: [...p.correlaciones, { id, nombre: `Correlación ${n + 1}`,
+        color: Vista3D.COLORES[n % Vista3D.COLORES.length], tipo: "litologica", certeza: "inferida", refs: { [colId]: ref } }] }));
+      setCorrSel(id);
+      return;
+    }
+    const c = todas.find(x => x.id === colId), a = sel.refs[colId];
+    const refs = { ...sel.refs };
+    if (a && c && Geo3D.altura(c.units, a) === Geo3D.altura(c.units, ref)) delete refs[colId];
+    else refs[colId] = ref;
+    setExt(p => ({ correlaciones: p.correlaciones.map(k => k.id === sel.id ? { ...k, refs } : k) }));
+  };
+
+  // ── Puente con el 3D (src/3d/vista3d.js): datos y acciones siempre al día ──
+  const ubicarPunto = (colId, lado, lat, lon, z) => {
+    const mover = m => {
+      const zona = m.utmE && m.utmN ? parseInt(m.utmZone, 10) || 19 : Math.floor((lon + 180) / 6) + 1;
+      const u = wgs84ToUtm(lat, lon, zona, lat < 0, m.datum);
+      const E = u.E.toFixed(1), N = u.N.toFixed(1);
+      return { ...m, utmZone: String(zona), utmHemi: lat < 0 ? "S" : "N",
+        ...(lado === "base" ? { utmE: E, utmN: N, elevation: String(Math.round(z)) } : { utmE2: E, utmN2: N }) };
+    };
+    if (colId === activeId) setMeta(mover);
+    else setCols(l => l.map(c => c.id === colId ? { ...c, meta: mover(c.meta) } : c));
+    showToast(`✓ ${lado === "base" ? "Base" : "Techo"} ubicad${lado === "base" ? "a" : "o"} · coordenadas escritas en la ficha`);
+  };
+  Vista3D.host = {
+    cols: () => todas.map((c, i) => ({ ...c, nombre: nombreCol(c, i) })), activa: () => activeId,
+    ext: () => ext, setExt, corrSel: () => corrSel, setCorrSel, tocar: tocarContacto, ubicar: ubicarPunto,
+    aWgs: puntoWgs, aUtm: wgs84ToUtm, rumbo: parseRumbo, litologia: nombreLito,
+    textura: us => texturaColumna(us, edgeStyle), toast: showToast, idbGet, idbTx,
+    descargar: downloadBlob, kmz: (n, e) => downloadBlob(n, makeKmz(e)),
+    cerrar: () => setModo(m => m === "3d" ? "" : m), panel2d: () => setModo("panel"),
+  };
+  useEffect(() => { if (modo === "3d") Vista3D.abrir(); else Vista3D.cerrar(); }, [modo]);
+  useEffect(() => { Vista3D.cambio(); }, [todas, ext, corrSel]);
+  useEffect(() => { document.body.style.overflow = modo ? "hidden" : ""; }, [modo]);
 
   const printColumn = () => {
     if (units.length === 0) { showToast("⚠ No hay columna para imprimir"); return; }
@@ -2290,8 +2662,15 @@ function ColumnaEstratigrafica() {
              onChange={onCsvChosen}   style={{ display: "none" }} />
       <input ref={photoInputRef} type="file" accept="image/*"
              onChange={onPhotoChosen} style={{ display: "none" }} />
-      <input ref={jsonInputRef}  type="file" accept=".json,application/json"
+      <input ref={jsonInputRef}  type="file" accept=".json,application/json" multiple
              onChange={onJsonChosen}  style={{ display: "none" }} />
+
+      {modo === "panel" && (
+        <PanelCorrelacion cols={todas} ext={ext} setExt={setExt} corrSel={corrSel} setCorrSel={setCorrSel}
+          tocar={tocarContacto} edgeStyle={edgeStyle} isNarrow={isNarrow} showToast={showToast}
+          inputStyle={inputStyle} btnBase={btnBase} btnSmall={btnSmall}
+          cerrar={() => setModo("")} ver3d={() => setModo("3d")} />
+      )}
 
       {/* ═══ TOP BAR ═══ */}
       <div style={{
@@ -2310,12 +2689,12 @@ function ColumnaEstratigrafica() {
         <div style={{ fontSize: 11, fontFamily: MONO, color: T.gold,
                       letterSpacing: ".15em", borderLeft: `1px solid ${T.gold}`,
                       paddingLeft: 16, marginLeft: 6 }}>
-          EDITOR DE CAMPO · v4.2
+          EDITOR DE CAMPO · v5.0
         </div>
         <div style={{ flex: 1 }} />
         <div style={{ display: "flex", gap: 7, flexWrap: "wrap" }}>
-          {[["💾 GUARDAR", exportJson, "Guardar proyecto completo (incluye fotos y metadata) en .col.json"],
-            ["📂 ABRIR", () => jsonInputRef.current?.click(), "Abrir un proyecto .col.json"],
+          {[["💾 GUARDAR", exportJson, "Guardar todo sin pérdida, con fotos: .col.json (una columna) o .cols.json (proyecto con varias)"],
+            ["📂 ABRIR", () => jsonInputRef.current?.click(), "Abrir columnas .col.json (se agregan al proyecto) o un proyecto .cols.json (lo reemplaza)"],
             ...(!isNarrow ? [
               ["⬇ TEMPLATE CSV", downloadTemplate, "Descargar template CSV con ejemplos"],
               ["⬆ CARGAR CSV", () => csvInputRef.current?.click(), "Cargar columna desde CSV"],
@@ -2334,6 +2713,27 @@ function ColumnaEstratigrafica() {
             border: `1px solid ${T.gold}`, fontSize: 10.5, fontWeight: 700,
           }} title="Guía de valores válidos para el CSV">?</button>
         </div>
+      </div>
+
+      {/* ═══ COLUMNAS DEL PROYECTO ═══ */}
+      <div style={{ display: "flex", alignItems: "center", gap: 7, flexWrap: "wrap", flexShrink: 0,
+        padding: "7px 16px", background: T.panelAlt, borderBottom: `1px solid ${T.border}` }}>
+        <select aria-label="Columna en el editor" value={activeId} onChange={e => irA(e.target.value)}
+          style={{ ...inputStyle, width: "auto", flex: "0 1 260px", minWidth: 150, fontWeight: 600 }}>
+          {todas.map((c, i) => (
+            <option key={c.id} value={c.id}>{i + 1}. {nombreCol(c, i)} ({c.units.length})</option>
+          ))}
+        </select>
+        <button style={btnSmall} onClick={colNueva} title="Agregar una columna vacía al proyecto">＋ Nueva</button>
+        <button style={btnSmall} onClick={colDuplicar} title="Duplicar la columna que está en el editor">⧉ Duplicar</button>
+        <button style={btnSmall} onClick={colBorrar} title="Borrar del proyecto la columna que está en el editor">🗑 Borrar</button>
+        {todas.length > 1 && <button style={btnSmall} onClick={exportCol}
+          title="Guardar solo esta columna (.col.json)">⬇ Solo esta</button>}
+        <div style={{ flex: 1 }} />
+        <button style={{ ...btnSmall, background: T.green, color: T.hdrFg, borderColor: T.green, fontWeight: 700 }}
+          onClick={() => setModo("3d")} title="Ver las columnas sobre el relieve, trazar planos y correlacionar">⬢ 3D</button>
+        <button style={{ ...btnSmall, background: T.indigo, color: T.hdrFg, borderColor: T.indigo, fontWeight: 700 }}
+          onClick={() => setModo("panel")} title="Panel de correlación entre columnas">⇌ Correlación</button>
       </div>
 
       {/* ═══ MAIN AREA ═══ */}
@@ -3158,7 +3558,7 @@ function ColumnaEstratigrafica() {
                 <option value="freehand">Mano alzada</option>
               </select>
             </div>
-            <div id="printarea" style={{
+            <div id={modo === "panel" ? undefined : "printarea"} style={{
               background: T.card, border: `1px solid ${T.cardEdge}`,
               borderRadius: 4,
               boxShadow: "0 4px 18px rgba(58,40,24,.16), inset 0 1px 0 rgba(255,255,255,.5)",
@@ -3314,161 +3714,7 @@ function ColumnaEstratigrafica() {
                 <rect x={ITX} y={MT} width={ITW} height={totalH * SPX}
                   fill="#F4F8FC" stroke={T.border} strokeWidth="0.8" />
 
-                <g clipPath="url(#colclip)">
-                  {units.map((u, i) => {
-                    const topY = yOf(cumH[i] + u.thickness);
-                    const hpx  = u.thickness * SPX;
-                    const li   = findL(u.lithoId);
-                    const gi   = findG(u.grainSize);
-                    const isCov = u.lithoId === "covered";
-                    const uw   = isCov ? CW * GRAIN[0][2] : CW * gi[2];
-                    const hasInter = u.lithoId2 && u.lithoId2 !== u.lithoId;
-                    const mw = hasInter ? Math.max(uw, CW * findG(findL(u.lithoId2)[3])[2]) : uw;
-                    const modOverlays = (() => {
-                      const els = [];
-                      const maxCm = u.thickness * 100;
-                      if (u.modTecho?.type) {
-                        const mT = MOD_TYPES.find(m => m[0] === u.modTecho.type);
-                        if (mT) {
-                          const hm = Math.min(u.modTecho.cm, maxCm) / 100 * SPX;
-                          els.push(
-                            <rect key="mt" x={CX} y={topY} width={mw} height={hm}
-                              fill={`url(#${mT[2]})`} fillOpacity="0.72"/>,
-                            <line key="mtl" x1={CX} y1={topY + hm} x2={CX + mw} y2={topY + hm}
-                              stroke="#5C3D1A" strokeWidth="0.8" strokeDasharray="3,2"/>
-                          );
-                        }
-                      }
-                      if (u.modMuro?.type) {
-                        const mM = MOD_TYPES.find(m => m[0] === u.modMuro.type);
-                        if (mM) {
-                          const hm = Math.min(u.modMuro.cm, maxCm) / 100 * SPX;
-                          els.push(
-                            <rect key="mm" x={CX} y={topY + hpx - hm} width={mw} height={hm}
-                              fill={`url(#${mM[2]})`} fillOpacity="0.72"/>,
-                            <line key="mml" x1={CX} y1={topY + hpx - hm} x2={CX + mw} y2={topY + hpx - hm}
-                              stroke="#5C3D1A" strokeWidth="0.8" strokeDasharray="3,2"/>
-                          );
-                        }
-                      }
-                      return els;
-                    })();
-
-                    if (!hasInter) {
-                      // Cubierto / sin afloramiento → franja angosta, fondo blanco, cruz
-                      if (isCov) {
-                        return (
-                          <g key={u.id}>
-                            <rect x={CX} y={topY} width={CW} height={hpx}
-                              fill={T.card} opacity="0.94" />
-                            <rect x={CX} y={topY} width={uw} height={hpx}
-                              fill="white" stroke={T.border} strokeWidth="0.6" />
-                            {hpx > 10 && <>
-                              <line x1={CX + 2} y1={topY + 2} x2={CX + uw - 2} y2={topY + hpx - 2}
-                                stroke={T.text3} strokeWidth="0.9" />
-                              <line x1={CX + uw - 2} y1={topY + 2} x2={CX + 2} y2={topY + hpx - 2}
-                                stroke={T.text3} strokeWidth="0.9" />
-                            </>}
-                          </g>
-                        );
-                      }
-                      if (edgeStyle === "freehand") {
-                        const xr = Math.min(CX + uw, CX + CW - EDGE_MARGIN);
-                        return (
-                          <g key={u.id}>
-                            <rect x={CX} y={topY} width={CW} height={hpx}
-                              fill={T.card} opacity="0.94" />
-                            <path d={freehandUnitPath(CX, xr, topY, hpx, i + 1)}
-                              fill={`url(#${li[2]})`} />
-                            {modOverlays}
-                          </g>
-                        );
-                      }
-                      return (
-                        <g key={u.id}>
-                          <rect x={CX} y={topY} width={uw} height={hpx} fill={`url(#${li[2]})`} />
-                          {uw < CW && (
-                            <rect x={CX + uw} y={topY} width={CW - uw} height={hpx}
-                              fill={T.card} opacity="0.94" />
-                          )}
-                          {modOverlays}
-                        </g>
-                      );
-                    }
-
-                    // Intercalated package — alternating horizontal bands.
-                    // Cada litología conserva el ancho de SU granulometría → perfil dentado.
-                    const li2    = findL(u.lithoId2);
-                    const ratio  = u.lithoRatio ?? 0.5;
-                    const uwA    = uw;
-                    const uwB    = CW * findG(li2[3])[2];
-                    const fh = edgeStyle === "freehand";
-                    // Capas {isA, y (techo), h} en px: por rangos min–máx o por proporción.
-                    let layers;
-                    const ranged = interBeds(u, SPX);
-                    if (ranged) {
-                      layers = ranged.beds.map(c => ({ isA: c.isA, y: topY + hpx - c.bot - c.h, h: c.h }));
-                    } else {
-                      const nCyc   = Math.max(2, Math.min(28, Math.floor(hpx / 30)));
-                      const isThin = u.beddingTrend === "thinning";
-                      // Estrato decreciente: k=0 (techo, delgado) → k=nCyc-1 (base, grueso)
-                      // Peso de banda k: (k+1) — crece hacia la base.
-                      const totalW = isThin ? nCyc * (nCyc + 1) / 2 : 0;
-                      layers = [];
-                      let yPos = topY;
-                      for (let k = 0; k < nCyc; k++) {
-                        const cycH_k = isThin ? hpx * (k + 1) / totalW : hpx / nCyc;
-                        layers.push({ isA: true,  y: yPos, h: cycH_k * ratio },
-                                    { isA: false, y: yPos + cycH_k * ratio, h: cycH_k * (1 - ratio) });
-                        yPos += cycH_k;
-                      }
-                    }
-                    const bands = layers.map((c, j) => {
-                      const w    = c.isA ? uwA : uwB;
-                      const fill = `url(#${c.isA ? li[2] : li2[2]})`;
-                      const fs   = Math.max(1, Math.min(2.8, 26 / Math.max(2, c.h)));
-                      const as   = Math.max(0.7, Math.min(1, c.h / 22));
-                      return (
-                        <g key={`${u.id}-c${j}`}>
-                          {fh
-                            ? <path fill={fill} d={freehandUnitPath(CX, Math.min(CX + w, CX + CW - EDGE_MARGIN),
-                                c.y, c.h, c.isA ? i + 1 : i + 101, fs, as)} />
-                            : <rect x={CX} y={c.y} width={w} height={c.h} fill={fill} />}
-                          <line x1={CX} y1={c.y + c.h} x2={CX + Math.max(uwA, uwB)} y2={c.y + c.h}
-                            stroke="rgba(0,0,0,0.22)" strokeWidth="0.4" />
-                        </g>
-                      );
-                    });
-                    return (
-                      <g key={u.id}>
-                        <rect x={CX} y={topY} width={CW} height={hpx}
-                          fill={T.card} opacity="0.94" />
-                        {bands}
-                        {modOverlays}
-                      </g>
-                    );
-                  })}
-                </g>
-
-                {units.map((u, i) => {
-                  if (i === 0) return null;
-                  const y = yOf(cumH[i]);
-                  // Ancho del contacto = max entre la unidad inferior (i) y la superior (i-1)
-                  const uwU = u.lithoId === "covered" ? CW * GRAIN[0][2] : CW * findG(u.grainSize)[2];
-                  const uwP = units[i-1].lithoId === "covered" ? CW * GRAIN[0][2] : CW * findG(units[i-1].grainSize)[2];
-                  const cx2 = CX + Math.max(uwU, uwP);
-                  return (
-                    <path key={`c${u.id}`} d={cPath(u.contactBottom, CX, cx2, y)}
-                      fill="none" stroke={cClr(u.contactBottom)}
-                      strokeWidth={cWid(u.contactBottom)} strokeLinecap="round"
-                      strokeDasharray={cDash(u.contactBottom)} />
-                  );
-                })}
-
-                <rect x={CX} y={MT} width={CW} height={totalH * SPX}
-                  fill="none" stroke={T.ink} strokeWidth="1.2" />
-                <line x1={CX} y1={MT} x2={CX + CW} y2={MT}
-                  stroke={T.ink} strokeWidth="2.4" />
+                <ColumnaLitologica units={units} spx={SPX} edgeStyle={edgeStyle} />
 
                 {units.map((u, i) => {
                   const topY = yOf(cumH[i] + u.thickness);
@@ -4158,6 +4404,224 @@ function SamplesForm({ samples, addSample, delSample, totalH, inputStyle, lblSty
           })}
         </>
       )}
+    </div>
+  );
+}
+
+// ═══════════════════════════════════════════════════════════════
+// PANEL DE CORRELACIÓN 2D — columnas lado a lado
+// ═══════════════════════════════════════════════════════════════
+const PASO_COL = 230;   // separación mínima entre columnas (px)
+function PanelCorrelacion({ cols, ext, setExt, corrSel, setCorrSel, tocar, edgeStyle, isNarrow,
+                            showToast, inputStyle, btnBase, btnSmall, cerrar, ver3d }) {
+  const v = { nivel: "cota", espacio: "pareja", zoom: 1, relleno: true, ...ext.vista };
+  const setV = p => setExt(e => ({ vista: { ...e.vista, ...p } }));
+  const corrs = ext.correlaciones, sel = corrs.find(k => k.id === corrSel);
+  const con = cols.map((c, i) => ({ ...c, nombre: nombreCol(c, i), H: Geo3D.espesorTotal(c.units), w: puntoWgs(c.meta, "base") }))
+    .filter(c => c.H > 0);
+
+  // Orden y distancias: a lo largo del eje principal de las bases (si todas tienen coordenadas)
+  const ubicadas = con.length > 0 && con.every(c => c.w);
+  let orden = con.map((c, i) => ({ c, s: i }));
+  if (ubicadas) {
+    const m = Geo3D.marco(con[0].w.lat, con[0].w.lon);
+    orden = Geo3D.ordenar(con.map(c => { const [x, y] = Geo3D.aXY(m, c.w.lat, c.w.lon); return { id: c.id, x, y }; }))
+      .map(q => ({ c: con.find(c => c.id === q.id), s: q.s }));
+  }
+  const saltos = orden.slice(1).map((q, i) => q.s - orden[i].s);
+  const kx = PASO_COL / Math.min(...saltos), realOk = ubicadas && saltos.length > 0 && isFinite(kx)
+    && kx * orden[orden.length - 1].s <= 6000;
+  const real = v.espacio === "real" && realOk;
+
+  // Nivelación: por cota o colgando las columnas de una correlación de referencia
+  const datum = corrs.find(k => k.id === v.nivel);
+  const cotas = orden.map(({ c }) => parseFloat(c.meta.elevation));
+  const hDatum = orden.map(({ c }) => datum && datum.refs[c.id] ? Geo3D.altura(c.units, datum.refs[c.id]) : null);
+  const bases = orden.map((_, i) => datum ? (hDatum[i] == null ? null : -hDatum[i]) : (isFinite(cotas[i]) ? cotas[i] : null));
+  const piso = Math.min(...bases.filter(b => b != null), Infinity);
+  const sinNivel = orden.filter((_, i) => bases[i] == null).map(q => q.c.nombre);
+  const z0 = bases.map(b => b == null ? (isFinite(piso) ? piso : 0) : b);
+  const zMin = Math.min(...z0), zMax = Math.max(...z0.map((z, i) => z + orden[i].c.H));
+  const spx = Math.min(60, 560 / Math.max(1, zMax - zMin)) * v.zoom;
+
+  const ARR = 62, IZQ = 74;
+  const W = Math.max(420, IZQ + (real ? kx * orden[orden.length - 1].s : PASO_COL * (orden.length - 1)) + CW + 90);
+  const altoDib = (zMax - zMin) * spx, altoLey = 40 + corrs.length * 17, H = ARR + altoDib + 44 + altoLey;
+  const X = i => IZQ + (real ? kx * orden[i].s : PASO_COL * i);
+  const Y = z => ARR + (zMax - z) * spx;
+  const pts = corrs.map(k => orden.map(({ c }, i) => {
+    const h = k.refs[c.id] ? Geo3D.altura(c.units, k.refs[c.id]) : null;
+    return h == null ? null : { i, h, y: Y(z0[i] + h) };
+  }));
+  const huerfanas = corrs.map(k => orden.filter(({ c }) => k.refs[c.id] && Geo3D.altura(c.units, k.refs[c.id]) == null).map(q => q.c.nombre));
+  const cruces = Geo3D.cruces(corrs, con);
+  const paso = (() => { const q = (zMax - zMin) / 6 || 1, e = 10 ** Math.floor(Math.log10(q)), f = q / e;
+    return (f < 1.5 ? 1 : f < 3.5 ? 2 : f < 7.5 ? 5 : 10) * e; })();
+  const marcas = []; for (let z = Math.ceil(zMin / paso) * paso; z <= zMax + 1e-9; z += paso) marcas.push(+z.toFixed(6));
+  const editar = p => setExt(e => ({ correlaciones: e.correlaciones.map(k => k.id === corrSel ? { ...k, ...p } : k) }));
+
+  // Copia limpia (sin los puntos para tocar) para exportar
+  const copia = () => {
+    const n = document.getElementById("corrsvg").cloneNode(true);
+    n.querySelectorAll("[data-ui]").forEach(q => q.remove());
+    n.removeAttribute("style");
+    return n;
+  };
+  const expSvg = () => { downloadFile("correlacion.svg", '<?xml version="1.0" encoding="UTF-8"?>\n'
+    + new XMLSerializer().serializeToString(copia()), "image/svg+xml"); showToast("✓ SVG exportado"); };
+  const expPng = async () => {
+    try {
+      const k = Math.min(3, Math.sqrt(16e6 / (W * H)));      // tope de canvas en iOS
+      downloadBlob("correlacion.png", new Blob([dataUrlToBytes(await svgToPngDataUrl(copia(), k))], { type: "image/png" }));
+      showToast("✓ PNG exportado");
+    } catch { showToast("⚠ No se pudo generar el PNG"); }
+  };
+  const aviso = { fontSize: 11, color: T.danger, lineHeight: 1.4 };
+  const lbl = { fontSize: 11, color: T.text2, display: "flex", flexDirection: "column", gap: 3 };
+
+  return (
+    <div role="dialog" aria-label="Panel de correlación" style={{ position: "fixed", inset: 0, zIndex: 60,
+      background: T.pageBg, display: "flex", flexDirection: "column" }}>
+      <div style={{ background: T.hdrBg, color: T.hdrFg, display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap",
+        padding: "10px 16px", paddingTop: "calc(10px + env(safe-area-inset-top))", borderBottom: `3px double ${T.gold}` }}>
+        <span style={{ fontFamily: SERIF, fontStyle: "italic", fontSize: 18, flex: "1 1 160px" }}>Correlación</span>
+        {[["SVG", expSvg], ["PNG", expPng], ["🖨 PDF", () => window.print()], ["⬢ 3D", ver3d], ["✕ Cerrar", cerrar]].map(([t, fn]) => (
+          <button key={t} onClick={fn} style={{ ...btnBase, background: "transparent", color: T.hdrFg, border: `1px solid ${T.gold}` }}>{t}</button>
+        ))}
+      </div>
+      <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: isNarrow ? "column" : "row" }}>
+        <div style={{ width: isNarrow ? "100%" : 290, maxHeight: isNarrow ? "42%" : undefined, flexShrink: 0, overflowY: "auto",
+          background: T.panel, borderRight: `1px solid ${T.border}`, borderBottom: `1px solid ${T.border}`,
+          padding: 14, display: "flex", flexDirection: "column", gap: 10 }}>
+          <label style={lbl}>Nivelar las columnas por
+            <select style={inputStyle} value={datum ? v.nivel : "cota"} onChange={e => setV({ nivel: e.target.value })}>
+              <option value="cota">Cota de la base (m s.n.m.)</option>
+              {corrs.map(k => <option key={k.id} value={k.id}>Nivel de referencia: {k.nombre}</option>)}
+            </select></label>
+          <label style={lbl}>Separación
+            <select style={inputStyle} value={real ? "real" : "pareja"} onChange={e => setV({ espacio: e.target.value })}>
+              <option value="pareja">Pareja (sin escala horizontal)</option>
+              <option value="real" disabled={!realOk}>Proporcional a la distancia</option>
+            </select></label>
+          <label style={lbl}>Tamaño vertical
+            <input type="range" min="0.4" max="5" step="0.1" value={v.zoom} onChange={e => setV({ zoom: Number(e.target.value) })} /></label>
+          <label style={{ fontSize: 11.5, color: T.text2 }}>
+            <input type="checkbox" checked={v.relleno} onChange={e => setV({ relleno: e.target.checked })} /> Rellenar entre correlaciones</label>
+          {sinNivel.length > 0 && <div style={aviso}>⚠ {datum ? "Sin el nivel de referencia" : "Sin cota de base en la ficha"}: {sinNivel.join(", ")}. {sinNivel.length > 1 ? "Se dibujan" : "Se dibuja"} desde el nivel más bajo, sin valor vertical.</div>}
+          {con.length > 1 && !ubicadas && <div style={aviso}>⚠ Hay columnas sin coordenadas: van en el orden del proyecto.</div>}
+
+          <div style={{ borderTop: `1px solid ${T.border}`, paddingTop: 10, display: "flex", gap: 6, alignItems: "center" }}>
+            <b style={{ flex: 1, fontSize: 12.5 }}>Correlaciones ({corrs.length})</b>
+            <button style={btnSmall} onClick={() => { setCorrSel(null); showToast("Toca un contacto para empezar la nueva correlación"); }}>＋ Nueva</button>
+          </div>
+          <div style={{ fontSize: 11, color: T.text3, lineHeight: 1.4 }}>
+            {sel ? `Toca el contacto de «${sel.nombre}» en cada columna; de nuevo para quitarlo.`
+              : "Toca un contacto (los puntos al costado de las columnas) para empezar una correlación."}</div>
+          {corrs.map((k, i) => (
+            <div key={k.id} style={{ border: `1px solid ${k.id === corrSel ? T.green : T.border}`, borderRadius: 3,
+              background: k.id === corrSel ? "#E3EEDD" : T.card, padding: 7, display: "flex", flexDirection: "column", gap: 6 }}>
+              <button onClick={() => setCorrSel(k.id === corrSel ? null : k.id)} style={{ all: "unset", cursor: "pointer",
+                display: "flex", gap: 7, alignItems: "center", fontSize: 12 }}>
+                <i style={{ width: 13, height: 13, background: k.color, borderRadius: 2 }} />
+                <span style={{ flex: 1 }}>{k.nombre}</span><small>{pts[i].filter(Boolean).length} de {orden.length}</small></button>
+              {k.id === corrSel && (<>
+                <div style={{ display: "flex", gap: 6 }}>
+                  <input type="color" aria-label="Color" value={k.color} onChange={e => editar({ color: e.target.value })}
+                    style={{ width: 38, height: 32, padding: 1 }} />
+                  <input aria-label="Nombre" value={k.nombre} onChange={e => editar({ nombre: e.target.value })} style={inputStyle} />
+                  <button style={btnSmall} title="Borrar correlación" onClick={() => { setCorrSel(null);
+                    setExt(e => ({ correlaciones: e.correlaciones.filter(q => q.id !== k.id) })); }}>🗑</button>
+                </div>
+                <div style={{ display: "flex", gap: 6 }}>
+                  <select aria-label="Tipo" style={inputStyle} value={k.tipo} onChange={e => editar({ tipo: e.target.value })}>
+                    {Object.entries(Vista3D.TIPOS).map(([id, t]) => <option key={id} value={id}>{t}</option>)}</select>
+                  <select aria-label="Certeza" style={inputStyle} value={k.certeza} onChange={e => editar({ certeza: e.target.value })}>
+                    <option value="segura">Segura</option><option value="inferida">Inferida</option></select>
+                </div></>)}
+              {huerfanas[i].length > 0 && <div style={aviso}>⚠ Sin contacto en {huerfanas[i].join(", ")}: su unidad fue borrada.</div>}
+            </div>
+          ))}
+          {cruces.map((q, i) => <div key={i} style={aviso}>⚠ «{q.a.nombre}» y «{q.b.nombre}» se cruzan entre {q.cols.map(id => con.find(c => c.id === id).nombre).join(" y ")}: revisa los contactos. Entre correlaciones de distinto tipo puede ser válido (límites diacrónicos).</div>)}
+        </div>
+
+        <div style={{ flex: 1, overflow: "auto", padding: 14, minWidth: 0 }}>
+          {!orden.length ? <p style={{ color: T.text2 }}>Ninguna columna del proyecto tiene unidades todavía.</p> : (
+          <div id="printarea" style={{ background: T.card, border: `1px solid ${T.cardEdge}`, display: "inline-block" }}>
+            <svg id="corrsvg" className="corrsvg" xmlns="http://www.w3.org/2000/svg" width={W} height={H} viewBox={`0 0 ${W} ${H}`}
+              style={{ display: "block", fontFamily: SANS }}>
+              <SvgDefs totalH={0} spx={1} pre="corr-" />
+              <rect width={W} height={H} fill={T.card} />
+              {marcas.map(z => (
+                <g key={z}>
+                  <line x1={IZQ - 22} x2={W - 30} y1={Y(z)} y2={Y(z)} stroke={T.border} strokeWidth="0.5" strokeDasharray="2,4" />
+                  <text x={IZQ - 26} y={Y(z) + 3.5} textAnchor="end" style={{ fontSize: 9.5, fontFamily: MONO, fill: T.text2 }}>
+                    {datum && z > 0 ? "+" : ""}{z}</text>
+                </g>))}
+              <text x={10} y={16} style={{ fontSize: 9, fontFamily: MONO, fill: T.text3 }}>
+                {datum ? `m respecto de «${datum.nombre}»` : "m s.n.m. en la base; hacia arriba, espesor"}</text>
+              {datum && <line x1={IZQ - 22} x2={W - 30} y1={Y(0)} y2={Y(0)} stroke={datum.color} strokeWidth="1" />}
+
+              {v.relleno && orden.slice(1).map((_, i) => {
+                const q = corrs.map((k, j) => [k, pts[j][i], pts[j][i + 1]]).filter(t => t[1] && t[2]).sort((a, b) => a[1].h - b[1].h);
+                return q.slice(1).map((t, j) => { const b = q[j];
+                  return <path key={`r${i}-${j}`} fill={b[0].color} fillOpacity="0.16"
+                    d={`M${X(i) + CW},${b[1].y} L${X(i + 1)},${b[2].y} L${X(i + 1)},${t[2].y} L${X(i) + CW},${t[1].y} Z`} />; });
+              })}
+              {corrs.map((k, j) => { const p = pts[j].filter(Boolean);
+                return p.slice(1).map((b, q) => { const a = p[q];
+                  return <line key={k.id + q} x1={X(a.i) + CW} y1={a.y} x2={X(b.i)} y2={b.y} stroke={k.color}
+                    strokeWidth={k.id === corrSel ? 3 : 1.8} strokeDasharray={k.certeza === "inferida" ? "7,5" : "none"} />; });
+              })}
+
+              {orden.map(({ c }, i) => {
+                const yt = Y(z0[i] + c.H), alto = c.H * spx, pre = `corr${i}-`;
+                return (
+                  <g key={c.id} opacity={bases[i] == null ? 0.75 : 1}>
+                    <clipPath id={`${pre}colclip`}><rect x={CX} y={MT} width={CW} height={alto} /></clipPath>
+                    <text x={X(i) + CW / 2} y={yt - 20} textAnchor="middle" style={{ fontSize: 11.5, fontFamily: SERIF,
+                      fontWeight: 600, fill: T.text }}>{c.nombre.length > 32 ? c.nombre.slice(0, 31) + "…" : c.nombre}</text>
+                    <text x={X(i) + CW / 2} y={yt - 8} textAnchor="middle" style={{ fontSize: 9, fontFamily: MONO, fill: T.text2 }}>
+                      {c.H.toFixed(1)} m</text>
+                    <g transform={`translate(${X(i) - CX},${yt - MT})`}>
+                      <ColumnaLitologica units={c.units} spx={spx} edgeStyle={edgeStyle} pre={pre} />
+                    </g>
+                    {i < orden.length - 1 && ubicadas && (
+                      <text x={(X(i) + CW + X(i + 1)) / 2} y={ARR + altoDib + 24} textAnchor="middle"
+                        style={{ fontSize: 9.5, fontFamily: MONO, fill: T.text2 }}>
+                        ↔ {saltos[i] >= 1000 ? (saltos[i] / 1000).toFixed(2) + " km" : Math.round(saltos[i]) + " m"}</text>)}
+                  </g>);
+              })}
+              {corrs.map((k, j) => pts[j].filter(Boolean).map(p => (
+                <line key={k.id + "t" + p.i} x1={X(p.i)} x2={X(p.i) + CW} y1={p.y} y2={p.y} stroke={k.color} strokeWidth="2" />)))}
+
+              <g data-ui="1">
+                {orden.map(({ c }, i) => Geo3D.contactos(c.units).map((q, j) => {
+                  const cc = Geo3D.contactos(c.units), gap = Math.min(...[cc[j - 1], cc[j + 1]].filter(Boolean).map(n => Math.abs(n.h - q.h) * spx));
+                  const mt = Math.max(3, Math.min(11, gap / 2)), r = Math.min(4.5, mt);   // sin tapar al contacto vecino
+                  const y = Y(z0[i] + q.h), en = corrs.find((k, n) => pts[n][i] && Math.abs(pts[n][i].h - q.h) < 1e-9);
+                  return (
+                    <g key={c.id + j} style={{ cursor: "pointer" }} role="button" aria-label={`Contacto a ${q.h.toFixed(2)} m en ${c.nombre}`}
+                      onClick={() => tocar(c.id, { uid: q.uid, lado: q.lado })}>
+                      <rect x={X(i) - 24} y={y - mt} width={CW + 48} height={mt * 2} fill="transparent" />
+                      {[X(i) - 10, X(i) + CW + 10].map(x => <circle key={x} cx={x} cy={y} r={r}
+                        fill={en ? en.color : T.card} stroke={en ? en.color : T.text3} strokeWidth="1.3" />)}
+                    </g>);
+                }))}
+              </g>
+
+              <g transform={`translate(${IZQ},${ARR + altoDib + 58})`}>
+                <text style={{ fontSize: 11, fontFamily: SERIF, fontStyle: "italic", fontWeight: 600, fill: T.text }}>
+                  Correlaciones · {real ? "separación proporcional a la distancia proyectada" : "sin escala horizontal; distancias proyectadas"} · espesores estratigráficos</text>
+                {corrs.map((k, i) => (
+                  <g key={k.id} transform={`translate(0,${18 + i * 17})`}>
+                    <line x1={0} x2={34} y1={-3} y2={-3} stroke={k.color} strokeWidth="2.4" strokeDasharray={k.certeza === "inferida" ? "7,5" : "none"} />
+                    <text x={42} style={{ fontSize: 10, fill: T.text2 }}>{k.nombre} — {(Vista3D.TIPOS[k.tipo] || "").toLowerCase()}, {k.certeza}</text>
+                  </g>))}
+              </g>
+            </svg>
+          </div>)}
+        </div>
+      </div>
     </div>
   );
 }

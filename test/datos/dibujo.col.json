@@ -1,0 +1,139 @@
+{
+ "app": "columna-estratigrafica",
+ "version": 3,
+ "meta": {
+  "project": "PRUEBA SINTÉTICA",
+  "locality": "Prueba dibujo",
+  "author": "",
+  "date": "",
+  "datum": "WGS84",
+  "utmZone": "19",
+  "utmHemi": "S",
+  "utmE": "402000",
+  "utmN": "6280000",
+  "utmE2": "402500",
+  "utmN2": "6280050",
+  "elevation": "1800"
+ },
+ "units": [
+  {
+   "thicknessMode": "manual",
+   "contactBottom": "sharp",
+   "grainSize": "cobble",
+   "lithoId": "conglomerate",
+   "rumbo": "0",
+   "manteo": "30",
+   "dirBuz": "derecha",
+   "thickness": 12,
+   "age": "Mioceno",
+   "formation": "Fm. A"
+  },
+  {
+   "thicknessMode": "manual",
+   "contactBottom": "erosive",
+   "grainSize": "ms",
+   "lithoId": "sandstone",
+   "rumbo": "0",
+   "manteo": "30",
+   "dirBuz": "derecha",
+   "thickness": 8,
+   "lithoId2": "siltstone",
+   "lithoRatio": 0.6,
+   "structSymbols": [
+    "graded_normal",
+    "hcs"
+   ],
+   "age": "Mioceno",
+   "formation": "Fm. A"
+  },
+  {
+   "thicknessMode": "manual",
+   "contactBottom": "gradational",
+   "grainSize": "ms",
+   "lithoId": "covered",
+   "rumbo": "0",
+   "manteo": "30",
+   "dirBuz": "derecha",
+   "thickness": 5
+  },
+  {
+   "thicknessMode": "manual",
+   "contactBottom": "sharp",
+   "grainSize": "ms",
+   "lithoId": "sandstone",
+   "rumbo": "0",
+   "manteo": "30",
+   "dirBuz": "derecha",
+   "thickness": 9,
+   "lithoId2": "siltstone",
+   "interpLi1MinCm": "20",
+   "interpLi1MaxCm": "60",
+   "interpLi2MinCm": "5",
+   "interpLi2MaxCm": "10",
+   "beddingTrend": "thinning",
+   "formation": "Fm. B"
+  },
+  {
+   "thicknessMode": "manual",
+   "contactBottom": "sharp",
+   "grainSize": "silt",
+   "lithoId": "siltstone",
+   "rumbo": "0",
+   "manteo": "30",
+   "dirBuz": "derecha",
+   "thickness": 4,
+   "modTecho": {
+    "type": "paleosuelo",
+    "cm": 40,
+    "notes": ""
+   },
+   "modMuro": {
+    "type": "nodulos",
+    "cm": 30,
+    "notes": ""
+   },
+   "bioturbIndex": 4,
+   "traceIchnos": [
+    "skolithos"
+   ],
+   "structures": "Laminación",
+   "notes": "nota"
+  },
+  {
+   "thicknessMode": "manual",
+   "contactBottom": "unconformity",
+   "grainSize": "ms",
+   "lithoId": "coal",
+   "rumbo": "0",
+   "manteo": "30",
+   "dirBuz": "derecha",
+   "thickness": 1.5,
+   "environment": "Deltaico"
+  },
+  {
+   "thicknessMode": "manual",
+   "contactBottom": "erosive",
+   "grainSize": "coherent",
+   "lithoId": "andesite",
+   "rumbo": "0",
+   "manteo": "30",
+   "dirBuz": "derecha",
+   "thickness": 20,
+   "structSymbols": [
+    "graded_reverse"
+   ]
+  }
+ ],
+ "samples": [
+  {
+   "height": 3,
+   "code": "M-1",
+   "type": "geoquimica"
+  },
+  {
+   "height": 30,
+   "code": "M-2",
+   "type": "otra"
+  }
+ ]
+}

@@ -1,7 +1,7 @@
 // Service worker — cachea la app (HTML autocontenido) para uso offline.
 // La app es un único HTML con todo embebido, así que cachear index.html
 // y los recursos de la PWA alcanza para funcionar sin conexión.
-const CACHE = "columna-20261223102617";
+const CACHE = "columna-20261223113101";
 const CORE = [
   "./index.html",
   "./manifest.webmanifest",
@@ -16,24 +16,31 @@ self.addEventListener("install", e => {
   );
 });
 
+// El origen (github.io) lo comparten otras PWA: solo se borran las cachés viejas de
+// ESTA app. Las teselas del 3D viven en "colest-teselas-v1" y sobreviven a la actualización.
 self.addEventListener("activate", e => {
   e.waitUntil(
     caches.keys()
-      .then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k))))
+      .then(keys => Promise.all(keys.filter(k => k.startsWith("columna-") && k !== CACHE).map(k => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
 
 self.addEventListener("fetch", e => {
   if (e.request.method !== "GET") return;
+  // relieve e imágenes de otros servidores: los maneja la app (src/3d/dem.js)
+  if (new URL(e.request.url).origin !== self.location.origin) return;
   e.respondWith(
-    caches.match(e.request, { ignoreSearch: true }).then(hit => {
+    caches.open(CACHE).then(c => c.match(e.request, { ignoreSearch: true })).then(hit => {
       if (hit) return hit;
       return fetch(e.request).then(resp => {
-        const copy = resp.clone();
-        caches.open(CACHE).then(c => c.put(e.request, copy)).catch(() => {});
+        if (resp.ok) {
+          const copy = resp.clone();
+          caches.open(CACHE).then(c => c.put(e.request, copy)).catch(() => {});
+        }
         return resp;
-      }).catch(() => caches.match("./index.html"));
+      }).catch(() => e.request.mode === "navigate"
+        ? caches.open(CACHE).then(c => c.match("./index.html")) : Response.error());
     })
   );
 });

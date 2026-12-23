@@ -20,11 +20,18 @@ $react    = Read-Text (Join-Path $root "vendor\react.production.min.js")
 $reactDom = Read-Text (Join-Path $root "vendor\react-dom.production.min.js")
 $babel    = Read-Text (Join-Path $root "vendor\babel.min.js")
 
+$d3       = (@("geo3d.js", "dem.js", "vista3d.js") | ForEach-Object { Read-Text (Join-Path $root "src\3d\$_") }) -join "`n"
+$three    = Read-Text (Join-Path $root "vendor\3d\three.iife.min.js")
+$geotiff  = Read-Text (Join-Path $root "vendor\3d\geotiff.js")
+
 # .Replace() es reemplazo literal (ordinal): no interpreta $1, \, etc.
 $out = $template
 $out = $out.Replace("/*__REACT__*/",    (Protect-Script $react))
 $out = $out.Replace("/*__REACTDOM__*/", (Protect-Script $reactDom))
 $out = $out.Replace("/*__BABEL__*/",    (Protect-Script $babel))
+$out = $out.Replace("/*__THREE__*/",    (Protect-Script $three))
+$out = $out.Replace("/*__GEOTIFF__*/",  (Protect-Script $geotiff))
+$out = $out.Replace("/*__3D__*/",       (Protect-Script $d3))
 $out = $out.Replace("/*__APP__*/",      (Protect-Script $app))
 
 $distDir = Join-Path $root "dist"
