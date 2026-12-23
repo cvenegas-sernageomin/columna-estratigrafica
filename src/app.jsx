@@ -2041,14 +2041,16 @@ async function texturaColumna(units, edgeStyle) {
   return cv;
 }
 const nombreCol = (c, i) => (c.meta.locality || c.meta.project || "").trim() || `Columna ${i + 1}`;
-// Lo que el proyecto guarda además de las columnas. `fallas` queda reservado.
+// Lo que el proyecto guarda además de las columnas.
 const EXT0 = { correlaciones: [], planos: [], fallas: [], vista: {} };
 const normExt = d => ({
   correlaciones: (Array.isArray(d.correlaciones) ? d.correlaciones : [])
     .filter(c => c && c.id && c.refs && typeof c.refs === "object"),
   planos: (Array.isArray(d.planos) ? d.planos : [])
     .filter(p => p && p.id && [p.lat, p.lon, p.z, p.dip, p.dir].every(Number.isFinite)),
-  fallas: Array.isArray(d.fallas) ? d.fallas : [],
+  fallas: (Array.isArray(d.fallas) ? d.fallas : [])
+    .filter(f => f && f.id && (f.origen === "punto" ? [f.lat, f.lon, f.z, f.dip, f.dir].every(Number.isFinite)
+      : Array.isArray(f.pts) && f.pts.length > 1 && f.pts.every(p => Array.isArray(p) && p.length === 3 && p.every(Number.isFinite)))),
   vista: d.vista && typeof d.vista === "object" ? d.vista : {},
 });
 
@@ -2485,7 +2487,7 @@ function ColumnaEstratigrafica() {
     showToast("✓ Columna guardada (.col.json)");
   };
   const exportJson = () => {
-    if (todas.length === 1 && !ext.correlaciones.length && !ext.planos.length) { exportCol(); return; }
+    if (todas.length === 1 && !ext.correlaciones.length && !ext.planos.length && !ext.fallas.length) { exportCol(); return; }
     const data = { app: "columna-estratigrafica", tipo: "proyecto", version: 4,
       savedAt: new Date().toISOString(), activa: activeId, columnas: todas, ...ext };
     downloadFile(((meta.project || "").trim().replace(/[^\w\-]+/g, "_").slice(0, 60) || "proyecto") + ".cols.json",
@@ -2689,7 +2691,7 @@ function ColumnaEstratigrafica() {
         <div style={{ fontSize: 11, fontFamily: MONO, color: T.gold,
                       letterSpacing: ".15em", borderLeft: `1px solid ${T.gold}`,
                       paddingLeft: 16, marginLeft: 6 }}>
-          EDITOR DE CAMPO · v5.0
+          EDITOR DE CAMPO · v5.1
         </div>
         <div style={{ flex: 1 }} />
         <div style={{ display: "flex", gap: 7, flexWrap: "wrap" }}>
@@ -4433,6 +4435,19 @@ function PanelCorrelacion({ cols, ext, setExt, corrSel, setCorrSel, tocar, edgeS
     && kx * orden[orden.length - 1].s <= 6000;
   const real = v.espacio === "real" && realOk;
 
+  // Fallas del 3D que separan columnas vecinas: t = posición (0–1) entre las dos bases
+  const cortes = orden.slice(1).map((q, i) => {
+    if (!ubicadas) return [];
+    const m = Geo3D.marco(con[0].w.lat, con[0].w.lon);
+    return ext.fallas.filter(f => f.visible !== false).flatMap(f => {
+      const S = Geo3D.superficie(f, m); if (!S) return [];
+      const zf = S.plano ? S.p[2] : S.pts.reduce((s, p) => s + p[2], 0) / S.pts.length;
+      const P = c => { const z = parseFloat(c.meta.elevation); return [...Geo3D.aXY(m, c.w.lat, c.w.lon), isFinite(z) ? z : zf]; };
+      const t = Geo3D.cortesFalla(S, P(orden[i].c), P(q.c));
+      return t.length % 2 ? [{ f, t: t[0] }] : [];
+    });
+  });
+
   // Nivelación: por cota o colgando las columnas de una correlación de referencia
   const datum = corrs.find(k => k.id === v.nivel);
   const cotas = orden.map(({ c }) => parseFloat(c.meta.elevation));
@@ -4541,6 +4556,9 @@ function PanelCorrelacion({ cols, ext, setExt, corrSel, setCorrSel, tocar, edgeS
               {huerfanas[i].length > 0 && <div style={aviso}>⚠ Sin contacto en {huerfanas[i].join(", ")}: su unidad fue borrada.</div>}
             </div>
           ))}
+          {cortes.some(l => l.length) && <div style={{ fontSize: 11, color: T.text3, lineHeight: 1.4 }}>
+            Las fallas se ubican según las bases de las columnas; pueden diferir del 3D. Su manteo y la separación no se representan aquí.</div>}
+          {cortes.some(l => l.length) && cotas.some(z => !isFinite(z)) && <div style={aviso}>⚠ Sin cota de base en {orden.filter((_, i) => !isFinite(cotas[i])).map(q => q.c.nombre).join(", ")}: la posición de las fallas es aproximada.</div>}
           {cruces.map((q, i) => <div key={i} style={aviso}>⚠ «{q.a.nombre}» y «{q.b.nombre}» se cruzan entre {q.cols.map(id => con.find(c => c.id === id).nombre).join(" y ")}: revisa los contactos. Entre correlaciones de distinto tipo puede ser válido (límites diacrónicos).</div>)}
         </div>
 
@@ -4562,16 +4580,31 @@ function PanelCorrelacion({ cols, ext, setExt, corrSel, setCorrSel, tocar, edgeS
               {datum && <line x1={IZQ - 22} x2={W - 30} y1={Y(0)} y2={Y(0)} stroke={datum.color} strokeWidth="1" />}
 
               {v.relleno && orden.slice(1).map((_, i) => {
+                if (cortes[i].length) return null;                 // no se rellena a través de una falla
                 const q = corrs.map((k, j) => [k, pts[j][i], pts[j][i + 1]]).filter(t => t[1] && t[2]).sort((a, b) => a[1].h - b[1].h);
                 return q.slice(1).map((t, j) => { const b = q[j];
                   return <path key={`r${i}-${j}`} fill={b[0].color} fillOpacity="0.16"
                     d={`M${X(i) + CW},${b[1].y} L${X(i + 1)},${b[2].y} L${X(i + 1)},${t[2].y} L${X(i) + CW},${t[1].y} Z`} />; });
               })}
               {corrs.map((k, j) => { const p = pts[j].filter(Boolean);
-                return p.slice(1).map((b, q) => { const a = p[q];
-                  return <line key={k.id + q} x1={X(a.i) + CW} y1={a.y} x2={X(b.i)} y2={b.y} stroke={k.color}
-                    strokeWidth={k.id === corrSel ? 3 : 1.8} strokeDasharray={k.certeza === "inferida" ? "7,5" : "none"} />; });
+                return p.slice(1).flatMap((b, q) => { const a = p[q], x1 = X(a.i) + CW, x2 = X(b.i);
+                  // se interrumpe 7 px a cada lado de las fallas que cruza
+                  const fx = []; for (let n = a.i; n < b.i; n++) cortes[n].forEach(c => fx.push(X(n) + CW + (X(n + 1) - X(n) - CW) * c.t));
+                  const tr = []; let s = x1; fx.sort((u, w) => u - w).forEach(x => { if (x - 7 > s) tr.push([s, x - 7]); s = Math.max(s, x + 7); }); if (s < x2) tr.push([s, x2]);
+                  const ye = x => a.y + (b.y - a.y) * (x - x1) / (x2 - x1);
+                  return tr.map(([u, w], n) => <line key={k.id + q + "-" + n} x1={u} y1={ye(u)} x2={w} y2={ye(w)} stroke={k.color}
+                    strokeWidth={k.id === corrSel ? 3 : 1.8} strokeDasharray={k.certeza === "inferida" ? "7,5" : "none"} />); });
               })}
+
+              {cortes.map((l, i) => l.map(({ f, t }) => {
+                const x = X(i) + CW + (X(i + 1) - X(i) - CW) * t;
+                return (
+                  <g key={"f" + f.id + i}>
+                    <line x1={x} x2={x} y1={ARR - 6} y2={ARR + altoDib + 8} stroke={f.color} strokeWidth="2.2"
+                      strokeDasharray={f.certeza === "inferida" ? "9,5" : f.certeza === "cubierta" ? "2,5" : "none"} />
+                    <text transform={`translate(${x - 5},${ARR + altoDib}) rotate(-90)`} style={{ fontSize: 9.5, fontFamily: SANS, fill: f.color }}>{f.nombre}</text>
+                  </g>);
+              }))}
 
               {orden.map(({ c }, i) => {
                 const yt = Y(z0[i] + c.H), alto = c.H * spx, pre = `corr${i}-`;

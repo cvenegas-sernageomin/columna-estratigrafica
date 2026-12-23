@@ -161,6 +161,84 @@ var Geo3D = {
     return Math.acos(Math.min(1, Math.abs(this.dot(this.normal(a.dip, a.dir), this.normal(b.dip, b.dir))))) / this.R;
   },
 
+  /* ---------- fallas ---------- */
+  /** superficie de una falla en metros locales. Dos formas de guardarla:
+      {origen:"punto", lat, lon, z, dip, dir}: plano por un punto.
+      {origen:"traza", pts:[[lat, lon, z]…], dip|null, dir|null, lado}: la traza prolongada con manteo constante;
+      sin `dir` mantea perpendicular a la cuerda de la traza, hacia su `lado`; sin `dip` se toma vertical. */
+  superficie(f, m) {
+    const tiene = (v) => v != null && v !== "" && isFinite(v);
+    if (f.origen === "punto") {
+      const q = this.aXY(m, f.lat, f.lon), dip = Math.max(1, f.dip);
+      return { plano: true, p: [q[0], q[1], f.z], dip, dir: f.dir, n: this.normal(dip, f.dir), supuesta: false };
+    }
+    const pts = (f.pts || []).map((p) => [...this.aXY(m, p[0], p[1]), p[2]]);
+    if (pts.length < 2) return null;
+    const a = pts[0], b = pts[pts.length - 1], dx = b[0] - a[0], dy = b[1] - a[1];
+    if (Math.hypot(dx, dy) < 1) return null;
+    const az = Math.atan2(dx, dy) / this.R, dir = ((tiene(f.dir) ? Number(f.dir) : az + (f.lado === "izquierda" ? -90 : 90)) % 360 + 360) % 360;
+    const dip = tiene(f.dip) ? Math.max(1, Number(f.dip)) : 90, r = dir * this.R, v = [Math.sin(r), Math.cos(r)], u = [-v[1], v[0]];
+    return { plano: false, pts, dip, dir, supuesta: !tiene(f.dip), v, u, q: pts.map((p) => [p[0] * u[0] + p[1] * u[1], p[0] * v[0] + p[1] * v[1], p[2]]) };
+  },
+  /** posición de un punto respecto de la falla: s = distancia (m), positiva en el bloque hacia el que mantea
+      (el colgante); dentro = false si queda más allá de los extremos de la traza */
+  ladoFalla(S, p) {
+    if (S.plano) return { s: this.dot(S.n, [p[0] - S.p[0], p[1] - S.p[1], p[2] - S.p[2]]), dentro: true };
+    const u = p[0] * S.u[0] + p[1] * S.u[1], v = p[0] * S.v[0] + p[1] * S.v[1], d = S.dip * this.R, cot = S.dip >= 90 ? 0 : 1 / Math.tan(d);
+    const s = (vt, zt) => (v - vt - (zt - p[2]) * cot) * Math.sin(d);
+    let r = null;
+    for (let i = 1; i < S.q.length; i++) {
+      const a = S.q[i - 1], b = S.q[i], du = b[0] - a[0];
+      if (Math.abs(du) < 1e-9 || (u - a[0]) * (u - b[0]) > 0) continue;
+      const t = (u - a[0]) / du, k = s(a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t);
+      if (r == null || Math.abs(k) < Math.abs(r)) r = k;
+    }
+    if (r != null) return { s: r, dentro: true };
+    const e = S.q.reduce((a, b) => Math.abs(b[0] - u) < Math.abs(a[0] - u) ? b : a);
+    return { s: s(e[1], e[2]), dentro: false };
+  },
+  /** fracciones (0–1) del tramo a→b en que atraviesa la falla */
+  cortesFalla(S, a, b, n = 80) {
+    const en = (t) => { const r = this.ladoFalla(S, [0, 1, 2].map((k) => a[k] + (b[k] - a[k]) * t)); if (Math.abs(r.s) < 1e-9) r.s = 1e-9; return r; }, out = [];
+    let p = en(0);
+    for (let i = 1; i <= n; i++) {
+      const q = en(i / n);
+      if (p.s * q.s < 0 && p.dentro && q.dentro) {
+        let lo = (i - 1) / n, hi = i / n;
+        for (let j = 0; j < 30; j++) { const c = (lo + hi) / 2; if (en(c).s * p.s > 0) lo = c; else hi = c; }
+        // un salto brusco de s no es un corte: pasa donde la traza se devuelve
+        if (Math.abs(en(lo).s) < 1) out.push((lo + hi) / 2);
+      }
+      p = q;
+    }
+    return out;
+  },
+  /** ¿quedan a y b en bloques distintos? (número impar de cortes) */
+  separados(S, a, b) { return this.cortesFalla(S, a, b).length % 2 === 1; },
+  /** recorta un polígono [[x,y,z]…] y deja lo que está en el mismo bloque que `ref` */
+  recortar(pol, S, ref) {
+    const g = Math.sign(this.ladoFalla(S, ref).s) || 1, f = (p) => { const r = this.ladoFalla(S, p); return r.dentro ? r.s * g : Infinity; };
+    const F = pol.map(f), out = [];
+    pol.forEach((a, i) => {
+      const j = (i + 1) % pol.length, b = pol[j];
+      if (F[i] >= 0) out.push(a);
+      if (F[i] * F[j] < 0) { const t = isFinite(F[i]) && isFinite(F[j]) ? F[i] / (F[i] - F[j]) : 0.5; out.push([0, 1, 2].map((k) => a[k] + (b[k] - a[k]) * t)); }
+    });
+    return out.length > 2 ? out : [];
+  },
+  /** separación de un mismo contacto a ambos lados de una falla. a, b: posición en cada bloque; ma, mb: su manteo {dip, dir}.
+      estrat = separación estratigráfica (m, perpendicular a las capas): promedio de prolongar la capa desde a y desde b;
+      dif = cuánto discrepan. buz = desplazamiento equivalente según el manteo de la falla (m, + = colgante baja: sentido
+      normal), si no hubo componente de rumbo, y k = cuánto separa las capas cada metro de ese desplazamiento;
+      brazo = metros de separación por radián de error en el manteo (prolongar la capa lejos amplifica el error); buz es null si la falla es casi paralela a las capas, vertical o sin manteo. */
+  separacion(S, a, ma, b, mb) {
+    const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], na = this.normal(ma.dip, ma.dir), nb = this.normal(mb.dip, mb.dir);
+    const g = this.ladoFalla(S, b).s > 0 ? 1 : -1, ea = this.dot(na, d) * g, eb = this.dot(nb, d) * g, e = (ea + eb) / 2;
+    const w = this.ejes(S.dip, S.dir).manteo, k = (this.dot(na, w) + this.dot(nb, w)) / 2;
+    const br = (m) => { const j = this.ejes(m.dip, m.dir); return Math.hypot(this.dot(j.manteo, d), this.dot(j.rumbo, d) * Math.sin(m.dip * this.R)); };
+    return { estrat: Math.abs(e), dif: Math.abs(ea - eb), k, brazo: Math.max(br(ma), br(mb)), buz: S.supuesta || S.dip > 89 || Math.abs(k) < 0.17 ? null : e / k };
+  },
+
   /* ---------- columna sobre la ladera ---------- */
   /** manteo {dip, dir} de cada unidad; las que no tienen toman el de la más cercana. null si ninguna tiene */
   manteos(units, rumboDe) {

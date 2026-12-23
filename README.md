@@ -75,6 +75,9 @@ columna-estratigrafica/
   dice cuál usó y muestra el error de cierre). Base y techo se pueden fijar tocando el cerro.
 - **Planos**: poniendo un punto en el relieve y orientándolo en vivo, por rumbo y manteo, desde una unidad o por tres o más puntos tocados. Se
   dibuja su traza sobre el relieve y se indica a qué altura cortaría cada columna.
+- **Fallas**: dibujando la traza sobre el relieve o poniendo un punto y orientándola; con tipo,
+  certeza y manteo (escrito o calculado con la traza). Cortan planos y correlaciones, y la app
+  estima la separación estratigráfica entre bloques con su error.
 - **Correlaciones**: tocando contactos en 3D o en el panel **⇌ Correlación**, nivelado por
   cota o por un nivel de referencia; exporta SVG, PNG y PDF.
 - **Relieve**: global (~30 m) o un GeoTIFF propio (WGS84, SIRGAS, PSAD56, SAD69).

@@ -17,7 +17,9 @@ Ficha en memoria: `proyecto-columna-estratigrafica`.
 - `ColumnaLitologica` dibuja en el editor, la textura 3D y el panel 2D: el prefijo `pre` evita choques de `id` del SVG.
 - Three.js y geotiff van en el HTML como texto inerte y se ejecutan al abrir el 3D.
 - Teselas en la caché `colest-teselas-v1`. El origen github.io es COMPARTIDO: `sw.js` solo borra cachés `columna-*`.
-- `fallas` está reservado para la fase 4 (traza, tipo, manteo; corte de planos y correlaciones).
+- Fallas (v5.1): `{origen:"traza", pts:[[lat,lon,z]], dip|null, dir|null, lado}` o `{origen:"punto", lat,lon,z,dip,dir}`, más `tipo` y `certeza`. En `Vista3D` usar siempre `this.sup(f)` (densifica la traza sobre el relieve), no `Geo3D.superficie` directo. `ladoFalla().s > 0` = colgante; sin manteo corta como vertical.
+- Separación entre bloques: estratigráfica (perpendicular a las capas) con su error (relieve + diferencia de manteos + 5° supuestos). No llamarla «salto»; el sentido normal/inverso se decide con el manteo de la falla, no con el signo a secas.
+- El lado de los símbolos se decide con el terreno: en laderas más empinadas que la falla, ladera abajo aflora el yacente.
 - Al recompilar, el SW sirve la versión anterior: `registration.update()` y recargar.
 
 ## Ramas y publicación

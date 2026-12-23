@@ -107,4 +107,60 @@ t("avance: ladera más empinada que las capas (cae al mismo lado) → el techo e
   const v = G.avance({ dh: "10", azTraza: "270", deltaH: "10", signChoice: "neg" }, { dip: 30, dir: 90 });
   cerca(v[0], -10, 1e-9);
 });
+/* ---- fallas ---- */
+const M0 = G.marco(-33, -70), LL = (x, y, z) => [...G.aLL(M0, x, y), z], cerquita = (a, b) => cerca(a, b, 1e-3);
+t("falla: traza N-S con manteo 60° E; lado, profundidad y extremos", () => {
+  const S = G.superficie({ origen: "traza", pts: [LL(0, -100, 0), LL(0, 100, 0)], dip: 60, lado: "derecha" }, M0);
+  cerquita(S.dir, 90);
+  // a z = 0 la falla está en x = 0; a z = −100, en x = 100/tan60 = 57,735
+  cerquita(G.ladoFalla(S, [10, 0, 0]).s, 10 * Math.sin(60 * G.R)); cerquita(G.ladoFalla(S, [57.735, 0, -100]).s, 0);
+  A.ok(G.ladoFalla(S, [50, 0, -100]).s < 0 && G.ladoFalla(S, [65, 0, -100]).s > 0);
+  A.strictEqual(G.ladoFalla(S, [10, 150, 0]).dentro, false);
+  cerquita(G.cortesFalla(S, [-50, 0, 0], [150, 0, 0])[0], 0.25);
+  A.ok(G.separados(S, [-50, 0, 0], [50, 0, 0]) && !G.separados(S, [-50, 150, 0], [50, 150, 0]), "más allá del extremo no corta");
+  cerquita(G.superficie({ origen: "traza", pts: [LL(0, -100, 0), LL(0, 100, 0)], lado: "izquierda" }, M0).dir, 270);
+});
+t("falla: la traza y el plano por un punto dan lo mismo; sin manteo es vertical", () => {
+  const p = G.superficie({ origen: "punto", lat: M0.lat0, lon: M0.lon0, z: 0, dip: 60, dir: 90 }, M0);
+  const s = G.superficie({ origen: "traza", pts: [LL(0, -500, 0), LL(0, 500, 0)], dip: 60, lado: "derecha" }, M0);
+  for (const q of [[30, 5, 20], [-80, 100, -60], [12, -300, 44]]) cerquita(G.ladoFalla(p, q).s, G.ladoFalla(s, q).s);
+  const v = G.superficie({ origen: "traza", pts: [LL(0, -500, 0), LL(0, 500, 0)], dip: null, lado: "derecha" }, M0);
+  A.ok(v.supuesta); cerquita(G.ladoFalla(v, [7, 0, -900]).s, 7);
+});
+t("falla: recorte de un polígono en su bloque", () => {
+  const S = G.superficie({ origen: "traza", pts: [LL(0, -100, 0), LL(0, 100, 0)], dip: 90, lado: "derecha" }, M0);
+  const r = G.recortar([[-10, -5, 0], [10, -5, 0], [10, 5, 0], [-10, 5, 0]], S, [5, 0, 0]);
+  A.strictEqual(r.length, 4); for (const p of r) A.ok(p[0] > -1e-6);
+  A.deepStrictEqual(G.recortar([[-10, -5, 0], [-2, -5, 0], [-2, 5, 0]], S, [5, 0, 0]), []);
+});
+t("falla: separación con capas horizontales, falla normal de 60° y 100 m según el manteo", () => {
+  const S = G.superficie({ origen: "punto", lat: M0.lat0, lon: M0.lon0, z: 0, dip: 60, dir: 90 }, M0), h = { dip: 0, dir: 0 };
+  // el colgante (este) baja 100·sen60 = 86,60 m; el orden de los bloques no cambia el resultado
+  for (const r of [G.separacion(S, [-200, 0, 0], h, [300, 0, -86.6025], h), G.separacion(S, [300, 0, -86.6025], h, [-200, 0, 0], h)]) { cerca(r.estrat, 86.6025, 1e-3); cerca(r.buz, 100, 1e-3); }
+  cerca(G.separacion(S, [-200, 0, 0], h, [300, 0, 86.6025], h).buz, -100, 1e-3);
+});
+t("falla normal de 30° con capas de 60° al mismo lado: el sentido sigue siendo normal", () => {
+  // desplazamiento del colgante: 100 m según el manteo = (86,60; 0; −50). La capa pasa por (−200, 0, 0) y mantea 60° E
+  const S = G.superficie({ origen: "punto", lat: M0.lat0, lon: M0.lon0, z: 0, dip: 30, dir: 90 }, M0), c = { dip: 60, dir: 90 };
+  const r = G.separacion(S, [-200, 0, 0], c, [-200 + 86.6025 + 50, 0, -50 - 50 * Math.tan(60 * G.R)].map(Number), c);
+  cerca(r.estrat, 50, 1e-3); cerca(Math.abs(r.buz), 100, 1e-3);
+  // el mismo punto queda bajo la falla: se comprueba el signo con uno del colgante (capa cuesta arriba)
+  const b = [-200 + 86.6025 - 400, 0, -50 + 400 * Math.tan(60 * G.R)];
+  A.ok(G.ladoFalla(S, b).s > 0); cerca(G.separacion(S, [-200, 0, 0], c, b, c).buz, 100, 1e-3);
+});
+t("falla de rumbo: 100 m horizontales en capas inclinadas separan sin salto vertical", () => {
+  // falla vertical E-O, capas 30° E; el bloque norte se mueve 100 m al este: separación 100·sen30 = 50 m
+  const S = G.superficie({ origen: "traza", pts: [LL(-500, 0, 0), LL(500, 0, 0)], dip: 90, lado: "derecha" }, M0), c = { dip: 30, dir: 90 };
+  const r = G.separacion(S, [0, -50, 0], c, [100, 50, 0], c); cerca(r.estrat, 50, 1e-3); A.strictEqual(r.buz, null);
+  // brazo: 5° de más en el manteo cambian la separación en brazo·5° (en primer orden)
+  const h = { dip: 0, dir: 90 }, q = G.separacion(S, [0, -50, 0], h, [1000, 50, 0], h); cerca(q.brazo * 5 * G.R, 1000 * Math.sin(5 * G.R), 0.2);
+});
+t("falla: en una ladera más empinada que ella, ladera abajo aflora el yacente", () => {
+  const z = (x) => -x * Math.tan(35 * G.R), S = G.superficie({ origen: "punto", lat: M0.lat0, lon: M0.lon0, z: 0, dip: 20, dir: 90 }, M0);
+  A.ok(G.ladoFalla(S, [30, 0, z(30)]).s < 0 && G.ladoFalla(S, [-30, 0, z(-30)]).s > 0);
+});
+t("falla: paralela a las capas o sin manteo → sin sentido de desplazamiento", () => {
+  const S = G.superficie({ origen: "punto", lat: M0.lat0, lon: M0.lon0, z: 0, dip: 30, dir: 90 }, M0), c = { dip: 32, dir: 90 };
+  A.strictEqual(G.separacion(S, [0, 0, 0], c, [10, 0, 50], c).buz, null);
+});
 console.log(n + " pruebas correctas");
