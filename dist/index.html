@@ -71,6 +71,9 @@
     #v3b .guia { background: #FCF7E8; border: 1px solid #C9B894; border-radius: 4px; padding: 7px; }
     #v3herr { position: absolute; top: calc(12px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); display: flex; flex-wrap: wrap; justify-content: center; gap: 7px; align-items: center; max-width: min(620px, calc(100vw - 24px)); background: #2D5F4E; color: #F5E8CC; padding: 8px 12px; border-radius: 6px; z-index: 2; }
     #v3herr button { color: #2A1F12; }
+    #v3herr.ori { top: auto; left: auto; right: calc(10px + env(safe-area-inset-right)); bottom: calc(40px + env(safe-area-inset-bottom)); transform: none; width: 330px; flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 5px; max-height: 60%; overflow-y: auto; background: #F4ECD8; color: #2A1F12; border: 1px solid #A87C2A; }
+    #v3herr.ori .f { display: flex; gap: 7px; align-items: center; } #v3herr.ori label { width: 48px; } #v3herr.ori input[type=range] { flex: 1; min-width: 0; height: 28px; margin: 0; }
+    #v3herr.ori input:not([type=range]) { width: 58px; font: inherit; padding: 4px 6px; border: 1px solid #C9B894; border-radius: 4px; background: #FFFDF5; color: #2A1F12; } #v3herr.ori .f button { flex: 1 1 auto; } #v3herr.ori .pri { background: #2D5F4E; color: #F5E8CC; }
     #v3info { position: absolute; right: 10px; bottom: 40px; max-width: min(320px, calc(100vw - 20px)); max-height: 45%; overflow: auto; background: #FCF7E8; border: 1px solid #A87C2A; border-radius: 6px; padding: 9px 12px; }
     #v3info button { float: right; margin-left: 8px; }
     #v3msg { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); max-width: 80vw; background: rgba(27,21,14,.92); color: #F5E8CC; padding: 12px 18px; border-radius: 6px; border: 1px solid #A87C2A; text-align: center; }
@@ -1231,9 +1234,10 @@ var Vista3D = {
   dibPlanos() {
     const T = this.T, G = this.c.g.planos, m = this.m, R = m.ext * 0.17, alza = m.ext * 0.0014;
     this.vaciar(G);
-    for (const p of this.host.ext().planos) {
-      if (p.visible === false) continue;
-      const q = this.plano(p), e = Geo3D.tableta(q.p, q.dip, q.dir, R).esquinas.map(this.K), sel = this.plSel === p.id;
+    const ed = this.herr && this.herr.t === "orientar" ? this.herr.pl : null, pl = this.host.ext().planos;
+    for (const p of ed ? [...pl.filter((k) => k.id !== ed.id), ed] : pl) {
+      if (p.visible === false && p !== ed) continue;
+      const q = this.plano(p), e = Geo3D.tableta(q.p, q.dip, q.dir, R).esquinas.map(this.K), sel = p === ed || this.plSel === p.id;
       const g = new T.BufferGeometry();
       g.setAttribute("position", new T.Float32BufferAttribute([...e[0], ...e[1], ...e[2], ...e[0], ...e[2], ...e[3]], 3));
       const me = new T.Mesh(g, new T.MeshBasicMaterial({ color: new T.Color(p.color), side: T.DoubleSide, transparent: true, opacity: sel ? 0.4 : 0.25, depthWrite: false }));
@@ -1242,7 +1246,8 @@ var Vista3D = {
       const c = [], f = [];
       for (const s of Geo3D.traza(q, m)) { const v = s.map((a) => [a[0], a[1], a[2] + alza]); (Math.hypot(s[0][0] - q.p[0], s[0][1] - q.p[1]) < R ? c : f).push(v); }
       for (const x of [this.linea(c, p.color, sel ? 4 : 2.8), this.linea(this.salteado(f), p.color, sel ? 2.8 : 1.9, { alfa: 0.9 })]) if (x) G.add(x);
-      if (this.op.rotulos) G.add(this.rotulo(`${p.nombre} · ${this.n(q.dip)}°→${String(Math.round(q.dir) % 360).padStart(3, "0")}°`, q.p, { px: 12, color: p.color, arriba: true, encima: true }));
+      if (p.origen === "manual") G.add(this.rotulo("◆", q.p, { px: sel ? 19 : 14, color: p.color, encima: true }));
+      if (this.op.rotulos || p === ed) G.add(this.rotulo(`${p.nombre} · ${this.n(q.dip)}°→${String(Math.round(q.dir) % 360).padStart(3, "0")}°`, q.p, { px: 12, color: p.color, arriba: true, encima: true }));
     }
   },
   /** los segmentos de la traza vienen desordenados: el guion se hace por posición y no por longitud acumulada */
@@ -1258,6 +1263,34 @@ var Vista3D = {
   agregarPlano(o) {
     const pl = this.host.ext().planos, p = { id: "p" + this.id(), color: this.COLORES[(pl.length + 3) % this.COLORES.length], visible: true, ...o, nombre: o.nombre || `Plano ${pl.length + 1}` };
     this.plSel = p.id; this.fuerza = ["pl"]; this.host.setExt((e) => ({ planos: [...e.planos, p] }));
+  },
+
+  /* --- plano desde un punto del relieve: se toca el punto y se orienta en vivo --- */
+  /** parte con el rumbo y manteo medidos en la columna más cercana; si no hay, horizontal */
+  orientar(lat, lon, z) {
+    const [x, y] = Geo3D.aXY(this.m.f, lat, lon), pl = this.host.ext().planos; let q = null, de = "";
+    for (const c of this.cols.filter((k) => k.ok).sort((a, b) => Math.hypot(a.b[0] - x, a.b[1] - y) - Math.hypot(b.b[0] - x, b.b[1] - y))) {
+      const i = c.units.findIndex((u, j) => this.planoUnidad(c, j));
+      if (i >= 0) { q = this.planoUnidad(c, i); de = c.nombre; break; }
+    }
+    this.usar({ t: "orientar", nuevo: true, de, pl: { id: "p" + this.id(), nombre: `Plano ${pl.length + 1}`, color: this.COLORES[(pl.length + 3) % this.COLORES.length], visible: true, origen: "manual", lat, lon, z, dip: q ? q.dip : 0, dir: q ? q.dir : 90 } });
+  },
+  /** cambia el plano que se está orientando y refresca lo justo, sin guardar todavía */
+  girarPlano(c) {
+    const h = this.herr; if (!h || h.t !== "orientar") return;
+    h.pl = { ...h.pl, ...c }; this.datosOri();
+    if (!this.rafPl) this.rafPl = requestAnimationFrame(() => { this.rafPl = 0; if (this.on && this.m) { this.dibPlanos(); this.dibujar(); } });
+  },
+  datosOri() {
+    const p = this.herr.pl, r = (p.dir + 270) % 360, u = this.host.aUtm(p.lat, p.lon, null, p.lat < 0, "WGS84"), pon = (i, v) => { const e = this.$(i); if (e && e !== document.activeElement) e.value = v; };
+    pon("orR", Math.round(r) % 360); pon("orD", Math.round(p.dip)); pon("orRt", Math.round(r * 10) / 10); pon("orDt", Math.round(p.dip * 10) / 10);
+    this.$("orP").textContent = `◆ ${this.n(u.E)} E ${this.n(u.N)} N (UTM ${u.zone}, WGS84) · cota ${this.n(p.z)} m`;
+    this.$("orG").innerHTML = `<b>${p.dip ? `Mantea ${this.n(p.dip)}° hacia ${String(Math.round(p.dir) % 360).padStart(3, "0")}°` : "Plano horizontal"}</b>` + this.guia(p).map((g) => `<br>${this.esc(g.c.nombre)}: ${g.txt}`).join("");
+  },
+  guardarOri() {
+    const { pl, nuevo } = this.herr; this.herr = null; this.barra();
+    if (nuevo) this.agregarPlano(pl);
+    else this.host.setExt((e) => ({ planos: e.planos.map((q) => (q.id === pl.id ? { ...q, lat: pl.lat, lon: pl.lon, z: pl.z, dip: pl.dip, dir: pl.dir } : q)) }));
   },
 
   /* ================= correlaciones ================= */
@@ -1287,16 +1320,26 @@ var Vista3D = {
 
   /* ================= toques y herramientas ================= */
   usar(h) {
-    this.herr = h; this.dibHerr(); this.barra(); this.panel(); this.dibujar();
+    const ori = [this.herr, h].some((q) => q && q.t === "orientar");
+    this.herr = h; if (ori && this.m) this.dibPlanos();
+    this.dibHerr(); this.barra(); this.panel(); this.dibujar();
     if (h && this.movil()) { this.$("v3panel").classList.add("shut"); this.medida(); }
     if (h) this.$("v3info").hidden = true;
   },
   barra() {
     const e = this.$("v3herr"), h = this.herr; if (!e) return;
-    e.hidden = !h; if (!h) return;
+    e.hidden = !h; e.classList.toggle("ori", !!h && h.t === "orientar"); if (!h) return;
+    if (h.t === "orientar") {
+      e.innerHTML = `<b>«${this.esc(h.pl.nombre)}» desde el punto</b><small id="orP"></small>
+        <div class="f"><label for="orR">Rumbo</label><input type="range" id="orR" data-r="rumbo" min="0" max="359" step="1"><input id="orRt" data-a="orrumbo" aria-label="Rumbo en grados o cuadrante" title="350 o N10O"></div>
+        <div class="f"><label for="orD">Manteo</label><input type="range" id="orD" data-r="manteo" min="0" max="90" step="1"><input id="orDt" data-a="ormanteo" inputmode="decimal" aria-label="Manteo en grados"></div>
+        <small id="orG"></small><small>${h.de ? `Parte con el rumbo y manteo de «${this.esc(h.de)}»: ajústalos. ` : ""}Toca otra parte del relieve para mover el punto.</small>
+        <div class="f"><button data-a="orinv">⇄ Manteo al otro lado</button><button data-a="orlisto" class="pri">✓ Listo</button><button data-a="fin">Cancelar</button></div>`;
+      this.datosOri(); return;
+    }
     const k = h.t === "corr" && this.host.ext().correlaciones.find((q) => q.id === this.host.corrSel());
     const t = { base: `Toca el relieve donde está la base de «${this.esc(h.nombre)}»`, techo: `Toca el relieve donde está el techo de «${this.esc(h.nombre)}»`,
-      plano: "Toca el relieve por donde pasa el plano", puntos: `Toca puntos del mismo contacto sobre el relieve: ${h.pts ? h.pts.length : 0} (mínimo 3, bien repartidos)`,
+      punto: "Toca el relieve donde quieres poner el punto", plano: "Toca el relieve por donde pasa el plano", puntos: `Toca puntos del mismo contacto sobre el relieve: ${h.pts ? h.pts.length : 0} (mínimo 3, bien repartidos)`,
       corr: k ? `«${this.esc(k.nombre)}»: toca su contacto en cada columna. Toca de nuevo para quitarlo` : "Toca un contacto en una columna para empezar una correlación" }[h.t];
     e.innerHTML = `<span>${t}</span>${h.t === "puntos" ? `<button data-a="ptlisto" ${h.pts.length < 3 ? "disabled" : ""}>Ajustar plano</button><button data-a="ptmenos" ${h.pts.length ? "" : "disabled"}>Quitar último</button>` : ""}${h.t === "corr" ? '<button data-a="corrnueva">＋ Otra</button>' : ""}<button data-a="fin">${h.t === "corr" ? "Terminar" : "Cancelar"}</button>`;
   },
@@ -1332,6 +1375,8 @@ var Vista3D = {
       const [x, y] = q.l, z = this.zEn(x, y), [lat, lon] = Geo3D.aLL(m.f, x, y);
       if (z == null) return;
       if (h.t === "puntos") { h.pts.push([x, y, z]); this.dibHerr(); this.barra(); this.dibujar(); return; }
+      if (h.t === "punto") { this.orientar(lat, lon, z); return; }
+      if (h.t === "orientar") { this.girarPlano({ lat, lon, z }); return; }
       this.herr = null; this.barra();
       if (h.t === "plano") this.agregarPlano({ origen: "manual", lat, lon, z, dip: h.dip, dir: h.dir, nombre: h.nombre });
       else this.host.ubicar(h.col, h.t, lat, lon, z);
@@ -1416,11 +1461,11 @@ var Vista3D = {
     }).join("");
     const conM = cs.filter((c) => c.ok).flatMap((c) => c.units.map((u, i) => ({ c, u, i })).filter((q) => this.planoUnidad(q.c, q.i)));
     const psel = pl.find((p) => p.id === this.plSel);
-    const planos = `<div class="sub">Con rumbo y manteo</div><div class="r"><input id="plR" placeholder="Rumbo: 350 o N10O" aria-label="Rumbo"><input id="plM" type="number" min="0" max="90" placeholder="Manteo" aria-label="Manteo en grados"></div>
+    const planos = `<button class="ancho pri" data-a="plpunto">◆ Poner un punto y trazar el plano</button><div class="sub">Con rumbo y manteo ya medidos</div><div class="r"><input id="plR" placeholder="Rumbo: 350 o N10O" aria-label="Rumbo"><input id="plM" type="number" min="0" max="90" placeholder="Manteo" aria-label="Manteo en grados"></div>
       <div class="r"><select id="plL" aria-label="Lado del manteo"><option value="derecha">Mantea a la derecha del rumbo</option><option value="izquierda">Mantea a la izquierda del rumbo</option></select><button data-a="plmanual">Ubicar</button></div>
       ${conM.length ? `<div class="sub">Con el manteo de una unidad (pasa por su base)</div><div class="r"><select id="plU" aria-label="Unidad">${conM.map((q) => `<option value="${q.c.id}|${q.u.uid}">${e(q.c.nombre)} · ${this.n(q.c.cont[q.i].h, 1)} m · ${e(this.host.litologia(q.u))}</option>`).join("")}</select><button data-a="plunidad">Agregar</button></div>` : ""}
       <button class="ancho" data-a="plpuntos">✚ Con 3 o más puntos sobre el relieve</button>
-      ${pl.map((p) => { const q = m ? this.plano(p) : p; return `<div class="it ${p.id === this.plSel ? "sel" : ""}"><div class="r"><input type="checkbox" data-a="plver" data-id="${p.id}" ${p.visible === false ? "" : "checked"} aria-label="Mostrar"><input type="color" data-a="plcolor" data-id="${p.id}" value="${e(p.color)}" aria-label="Color"><input data-a="plnom" data-id="${p.id}" value="${e(p.nombre)}" aria-label="Nombre"><button data-a="plsel" data-id="${p.id}" title="A qué altura corta cada columna">ⓘ</button><button data-a="plborrar" data-id="${p.id}" title="Borrar">🗑</button></div>
+      ${pl.map((p) => { const q = m ? this.plano(p) : p; return `<div class="it ${p.id === this.plSel ? "sel" : ""}"><div class="r"><input type="checkbox" data-a="plver" data-id="${p.id}" ${p.visible === false ? "" : "checked"} aria-label="Mostrar"><input type="color" data-a="plcolor" data-id="${p.id}" value="${e(p.color)}" aria-label="Color"><input data-a="plnom" data-id="${p.id}" value="${e(p.nombre)}" aria-label="Nombre">${p.origen === "manual" ? `<button data-a="plori" data-id="${p.id}" title="Mover el punto o cambiar rumbo y manteo">✎</button>` : ""}<button data-a="plsel" data-id="${p.id}" title="A qué altura corta cada columna">ⓘ</button><button data-a="plborrar" data-id="${p.id}" title="Borrar">🗑</button></div>
         <small>Rumbo ${this.n((q.dir + 270) % 360)}° · manteo ${this.n(q.dip)}° hacia ${this.n(q.dir)}°${p.rms != null ? ` · ${p.npts} puntos, ${p.npts > 3 ? `desajuste RMS ${this.n(p.rms, 1)} m, ` : ""}orientación ± ${this.n(Math.max(1, p.inc))}° (supone ${p.sz} m de error vertical del relieve)` : ""}</small>${(p.avisos || []).map((a) => `<small class="av">⚠ ${e(a)}</small>`).join("")}</div>`; }).join("")}
       ${psel && m ? `<div class="guia"><b>«${e(psel.nombre)}» en cada columna</b>${this.guia(psel).map((g) => `<div>${e(g.c.nombre)}: ${g.txt}</div>`).join("")}<small>Altura estratigráfica sobre la base, si el rumbo y el manteo no cambian, no hay fallas entre medio y las capas no están invertidas. Lejos del punto medido es solo una guía.</small></div>` : ""}`;
     const huerf = k ? Object.entries(k.refs).filter(([i, r]) => { const c = cs.find((q) => q.id === i); return c && Geo3D.altura(c.units, r) == null; }).map(([i]) => cs.find((q) => q.id === i).nombre) : [];
@@ -1457,6 +1502,8 @@ var Vista3D = {
 
   rango(b) {
     const k = b.dataset.r, v = Number(b.value); if (!k) return;
+    if (k === "rumbo") { this.girarPlano({ dir: (v + 90) % 360 }); return; }
+    if (k === "manteo") { this.girarPlano({ dip: v }); return; }
     if (k === "ve" && this.c) { const c = this.c, d = c.controls.target.z * (v / this.op.ve - 1); this.op.ve = v; c.mundo.scale.z = v; c.controls.target.z += d; c.cam.position.z += d; c.controls.update(); this.$("rve").textContent = this.n(v, 1) + "×"; }
     if (k === "alfa") { this.op.alfa = v; this.alfa(); this.$("ralfa").textContent = this.n(v * 100) + " %"; }
     this.pie(); this.guardarOp(); this.dibujar();
@@ -1475,6 +1522,11 @@ var Vista3D = {
         if (r == null || !(m >= 0 && m <= 90)) { h.toast("⚠ Escribe el rumbo (0–360 o N10O) y el manteo (0–90°)"); return; }
         this.usar({ t: "plano", dip: m, dir: (r + (this.$("plL").value === "izquierda" ? 270 : 90)) % 360 });
       },
+      plpunto: () => this.usar({ t: "punto" }),
+      plori: () => { const p = h.ext().planos.find((q) => q.id === d.id); if (p && this.m) this.usar({ t: "orientar", pl: p }); },
+      orrumbo: () => { const r = h.rumbo(el.value); el.blur(); if (r == null) h.toast("⚠ Rumbo: 0–360 o cuadrante (N10O)"); this.girarPlano(r == null ? {} : { dir: (r + 90) % 360 }); },
+      ormanteo: () => { const v = parseFloat(el.value.replace(",", ".")), ok = v >= 0 && v <= 90; el.blur(); if (!ok) h.toast("⚠ Manteo: 0–90°"); this.girarPlano(ok ? { dip: v } : {}); },
+      orinv: () => this.girarPlano({ dir: (this.herr.pl.dir + 180) % 360 }), orlisto: () => this.guardarOri(),
       plunidad: () => {
         const [ci, uid] = this.$("plU").value.split("|"), c = this.cols.find((q) => q.id === ci), i = c.units.findIndex((u) => u.uid === uid), q = this.planoUnidad(c, i), [lat, lon] = Geo3D.aLL(this.m.f, q.p[0], q.p[1]);
         this.agregarPlano({ origen: "unidad", colId: ci, uid, lat, lon, z: q.p[2], dip: q.dip, dir: q.dir, nombre: `${c.nombre} ${this.n(c.cont[i].h, 1)} m` });

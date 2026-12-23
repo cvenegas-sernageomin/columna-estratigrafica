@@ -73,7 +73,7 @@ columna-estratigrafica/
 - **⬢ 3D**: cada columna sobre el relieve, como poste vertical o sobre la ladera
   (contactos ubicados con las medidas de terreno, con el manteo o en proporción; la app
   dice cuál usó y muestra el error de cierre). Base y techo se pueden fijar tocando el cerro.
-- **Planos**: por rumbo y manteo, desde una unidad o por tres o más puntos tocados. Se
+- **Planos**: poniendo un punto en el relieve y orientándolo en vivo, por rumbo y manteo, desde una unidad o por tres o más puntos tocados. Se
   dibuja su traza sobre el relieve y se indica a qué altura cortaría cada columna.
 - **Correlaciones**: tocando contactos en 3D o en el panel **⇌ Correlación**, nivelado por
   cota o por un nivel de referencia; exporta SVG, PNG y PDF.
