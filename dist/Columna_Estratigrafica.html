@@ -903,6 +903,38 @@ function freehandUnitPath(x0, xr, topY, hpx, seed, fscale = 1, ampScale = 1) {
   return d;
 }
 
+// Capas de un paquete intercalado, de base a techo, alternando Li₂ (base) y Li₁.
+// Con rangos min–máx cada capa toma un espesor dentro de su rango (secuencia fija,
+// no aleatoria: la columna no cambia al redibujar). Si solo una litología tiene
+// rango, la otra se deduce de la proporción. Devuelve null si no hay rangos.
+// k > 1 = capas ampliadas, porque a la escala de la columna no se distinguirían.
+const MIN_CYCLE_PX = 8;
+function rangeCm(min, max) {
+  const v = [parseFloat(min), parseFloat(max)].filter(x => isFinite(x) && x > 0);
+  return v.length ? [Math.min(...v), Math.max(...v)] : null;
+}
+function interBeds(u, spx) {
+  let a = rangeCm(u.interpLi1MinCm, u.interpLi1MaxCm);
+  let b = rangeCm(u.interpLi2MinCm, u.interpLi2MaxCm);
+  if (!a && !b) return null;
+  const r = u.lithoRatio ?? 0.5;
+  if (!a) a = Array(2).fill((b[0] + b[1]) / 2 * r / (1 - r));
+  if (!b) b = Array(2).fill((a[0] + a[1]) / 2 * (1 - r) / r);
+  const hpx = u.thickness * spx;
+  const k = Math.max(1, MIN_CYCLE_PX / ((a[0] + a[1] + b[0] + b[1]) / 200 * spx));
+  const beds = [];
+  for (let n = 0, pos = 0; hpx - pos > 0.01; n++) {
+    const isA = n % 2 === 1;
+    const [lo, hi] = isA ? a : b;
+    // decreciente: de máx en la base a mín en el techo
+    const frac = u.beddingTrend === "thinning" ? 1 - pos / hpx : (n * 0.618034 + 0.2) % 1;
+    const h = Math.min((lo + (hi - lo) * frac) / 100 * spx * k, hpx - pos);
+    beds.push({ isA, bot: pos, h });
+    pos += h;
+  }
+  return { beds, k };
+}
+
 // Fusiona unidades consecutivas con el mismo valor de `field` en bandas {val,bot,top}
 function bandsOf(units, cumH, field) {
   const out = [];
@@ -3746,40 +3778,43 @@ function ColumnaEstratigrafica() {
                     const ratio  = u.lithoRatio ?? 0.5;
                     const uwA    = uw;
                     const uwB    = CW * findG(li2[3])[2];
-                    const nCyc   = Math.max(2, Math.min(28, Math.floor(hpx / 30)));
-                    const isThin = u.beddingTrend === "thinning";
-                    // Estrato decreciente: k=0 (techo, delgado) → k=nCyc-1 (base, grueso)
-                    // Peso de banda k: (k+1) — crece hacia la base.
-                    const totalW = isThin ? nCyc * (nCyc + 1) / 2 : 0;
-                    const bands  = [];
                     const fh = edgeStyle === "freehand";
-                    let yPos = topY;
-                    for (let k = 0; k < nCyc; k++) {
-                      const cycH_k = isThin ? hpx * (k + 1) / totalW : hpx / nCyc;
-                      const yStart = yPos;
-                      yPos += cycH_k;
-                      const aH     = cycH_k * ratio;
-                      const bhA = aH, bhB = cycH_k - aH;
-                      const fsA = Math.max(1, Math.min(2.8, 26 / Math.max(2, bhA)));
-                      const fsB = Math.max(1, Math.min(2.8, 26 / Math.max(2, bhB)));
-                      const asA = Math.max(0.7, Math.min(1, bhA / 22));
-                      const asB = Math.max(0.7, Math.min(1, bhB / 22));
-                      bands.push(
-                        fh
-                          ? <path key={`${u.id}-a${k}`} fill={`url(#${li[2]})`}
-                              d={freehandUnitPath(CX, Math.min(CX + uwA, CX + CW - EDGE_MARGIN), yStart, aH, i + 1, fsA, asA)} />
-                          : <rect key={`${u.id}-a${k}`} x={CX} y={yStart}
-                              width={uwA} height={aH} fill={`url(#${li[2]})`} />,
-                        fh
-                          ? <path key={`${u.id}-b${k}`} fill={`url(#${li2[2]})`}
-                              d={freehandUnitPath(CX, Math.min(CX + uwB, CX + CW - EDGE_MARGIN), yStart + aH, cycH_k - aH, i + 101, fsB, asB)} />
-                          : <rect key={`${u.id}-b${k}`} x={CX} y={yStart + aH}
-                              width={uwB} height={cycH_k - aH} fill={`url(#${li2[2]})`} />,
-                        <line key={`${u.id}-s${k}`} x1={CX} y1={yStart + aH}
-                          x2={CX + Math.max(uwA, uwB)} y2={yStart + aH}
-                          stroke="rgba(0,0,0,0.22)" strokeWidth="0.4" />
-                      );
+                    // Capas {isA, y (techo), h} en px: por rangos min–máx o por proporción.
+                    let layers;
+                    const ranged = interBeds(u, SPX);
+                    if (ranged) {
+                      layers = ranged.beds.map(c => ({ isA: c.isA, y: topY + hpx - c.bot - c.h, h: c.h }));
+                    } else {
+                      const nCyc   = Math.max(2, Math.min(28, Math.floor(hpx / 30)));
+                      const isThin = u.beddingTrend === "thinning";
+                      // Estrato decreciente: k=0 (techo, delgado) → k=nCyc-1 (base, grueso)
+                      // Peso de banda k: (k+1) — crece hacia la base.
+                      const totalW = isThin ? nCyc * (nCyc + 1) / 2 : 0;
+                      layers = [];
+                      let yPos = topY;
+                      for (let k = 0; k < nCyc; k++) {
+                        const cycH_k = isThin ? hpx * (k + 1) / totalW : hpx / nCyc;
+                        layers.push({ isA: true,  y: yPos, h: cycH_k * ratio },
+                                    { isA: false, y: yPos + cycH_k * ratio, h: cycH_k * (1 - ratio) });
+                        yPos += cycH_k;
+                      }
                     }
+                    const bands = layers.map((c, j) => {
+                      const w    = c.isA ? uwA : uwB;
+                      const fill = `url(#${c.isA ? li[2] : li2[2]})`;
+                      const fs   = Math.max(1, Math.min(2.8, 26 / Math.max(2, c.h)));
+                      const as   = Math.max(0.7, Math.min(1, c.h / 22));
+                      return (
+                        <g key={`${u.id}-c${j}`}>
+                          {fh
+                            ? <path fill={fill} d={freehandUnitPath(CX, Math.min(CX + w, CX + CW - EDGE_MARGIN),
+                                c.y, c.h, c.isA ? i + 1 : i + 101, fs, as)} />
+                            : <rect x={CX} y={c.y} width={w} height={c.h} fill={fill} />}
+                          <line x1={CX} y1={c.y + c.h} x2={CX + Math.max(uwA, uwB)} y2={c.y + c.h}
+                            stroke="rgba(0,0,0,0.22)" strokeWidth="0.4" />
+                        </g>
+                      );
+                    });
                     return (
                       <g key={u.id}>
                         <rect x={CX} y={topY} width={CW} height={hpx}
@@ -3934,8 +3969,18 @@ function ColumnaEstratigrafica() {
                   if (u.lithoId2 && u.lithoId2 !== u.lithoId) {
                     const li2 = findL(u.lithoId2);
                     const r = Math.round((u.lithoRatio ?? 0.5) * 100);
-                    lns.push({ t: `↳ intercalada c/ ${li2[1]} (${r}/${100-r})`,
+                    const ra = rangeCm(u.interpLi1MinCm, u.interpLi1MaxCm);
+                    const rb = rangeCm(u.interpLi2MinCm, u.interpLi2MaxCm);
+                    // con ambos rangos la proporción la dan los espesores, no el selector
+                    lns.push({ t: `↳ intercalada c/ ${li2[1]}${ra && rb ? "" : ` (${r}/${100-r})`}`,
                                s: 9.5, c: T.borderDk, fam: SERIF, it: true });
+                    const ib = interBeds(u, SPX);
+                    if (ib) {
+                      const txt = x => x[0] === x[1] ? `${x[0]}` : `${x[0]}–${x[1]}`;
+                      lns.push({ t: [ra && `Li₁ ${txt(ra)} cm`, rb && `Li₂ ${txt(rb)} cm`].filter(Boolean).join(" · ")
+                                   + (ib.k > 1.05 ? ` (capas ×${ib.k < 10 ? ib.k.toFixed(1) : Math.round(ib.k)})` : ""),
+                                 s: 9, c: T.text2 });
+                    }
                   }
                   if (u.color)
                     lns.push({ t: `Color: ${u.color}`, s: 9.5, c: T.text2 });
@@ -4286,7 +4331,7 @@ function MetaForm({ meta, setMeta, inputStyle, lblStyle, secStyle, btnBase, capt
           style={inputStyle} />
       </label>
       <label style={lblStyle}>Autor(es)
-        <input type="text" placeholder="C. Venegas"
+        <input type="text" placeholder="Nombre del autor"
           value={meta.author} onChange={e => m("author", e.target.value)}
           style={inputStyle} />
       </label>
