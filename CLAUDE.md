@@ -10,6 +10,13 @@ Ficha en memoria: `proyecto-columna-estratigrafica`.
 - Valores viejos de ambientes se mapean con `LEGACY_ENV_ALIAS`: no romper columnas ya guardadas.
 - Convenciones geológicas que el usuario corrige (gradación, contactos, cubierto): memoria `feedback-diseno-columna-geologico`.
 
+## Dibujo de la columna y portada (v5.2)
+- `CX` es fija; `pistas(units, samples)` ubica las pistas a ambos lados (solo las que tienen datos) y da el `viewBox`. No volver a constantes por pista.
+- `etiquetas()` arma y separa los textos; la leyenda es un arreglo de datos (`leyenda`), su alto se calcula solo.
+- Texto del dibujo: mínimo 10 px. Criterios y pendientes en `AUDITORIA-GRAFICA-2026-12-28.md`.
+- Versión: `$version` en `build.ps1` (reemplaza `__VERSION__` en portada y barra). Portada en `src/portada.html`; `?sinportada` la omite en pruebas.
+- PDF: `#printarea` es lo único con `display` al imprimir; probar que no salgan hojas en blanco.
+
 ## Proyecto, correlaciones y 3D (v5)
 - Proyecto = varias columnas + `ext {correlaciones, planos, fallas, vista}`. IndexedDB `columna-estratigrafica`/`estado`: claves `proyecto`, `col:<id>`, `demPropio`; `actual` es la de v4.5 (se migra y no se borra).
 - **`uid` de unidad es permanente** (el `id` se regenera al abrir). Una correlación guarda `{uid, lado}` por columna, nunca una altura. Toda unidad nueva o importada necesita `uid`.

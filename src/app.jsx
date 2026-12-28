@@ -16,10 +16,11 @@ const T = {
   hdrFg:     "#F5E8CC",
   text:      "#2A1F12",
   text2:     "#5C4A33",
-  text3:     "#8B7355",
+  text3:     "#6F5A3E",
   ink:       "#1F1610",
   green:     "#2D5F4E",
   rust:      "#A8553C",
+  rustDk:    "#8F4230",
   indigo:    "#2C5577",
   gold:      "#A87C2A",
   danger:    "#8B2818",
@@ -34,24 +35,15 @@ const SANS  = "system-ui, -apple-system, sans-serif";
 // ═══════════════════════════════════════════════════════════════
 // LAYOUT
 // ═══════════════════════════════════════════════════════════════
-const MT = 78;
+const MT = 150;              // alto del encabezado, sobre el techo de la columna
 // Escala vertical dinámica (px por metro). FIT_TARGET = alto útil aprox. de la
 // columna para que entre en una hoja Carta; se clampa entre MIN y MAX.
 const SPX_MIN = 2.5, SPX_MAX = 80, FIT_TARGET = 780;
-const AGX = 8,   AGW = 42;   // columna Edad (cronoestratigrafía)
-const FMX = 52,  FMW = 48;   // columna Formación / Miembro (litoestratigrafía)
-const AX  = 140;             // eje de metros (línea vertical)
-const SX  = 146, SAW = 46;   // pista de muestras
-const CX  = 200, CW  = 92;   // columna litológica
-const STX = CX + CW + 8;     // pista de estructuras (der. de la columna)
-const STW = 36;              // ancho pista de estructuras
-const BTX = STX + STW + 4;   // pista de bioturbación (BI 0–6)
-const BTW = 18;
-const ITX = BTX + BTW + 4;   // pista de icnofósiles / trazas
-const ITW = 30;
-const LX  = ITX + ITW + 6;   // inicio de etiquetas de texto
-const SW  = 840;
-const PHX = SW - 100;
+const AGW = 34, FMW = 34;     // pistas Edad y Formación / Miembro
+const SAW = 58;               // pista de muestras
+const CX  = 200, CW  = 140;   // columna litológica (posición fija; ver pistas())
+const STW = 40, BTW = 20, ITW = 34;   // estructuras, bioturbación (BI 0–6), icnofósiles
+const TXW = 440;              // ancho del texto (y las fotos) al costado
 const PHW = 80, PHH = 60;
 
 // ═══════════════════════════════════════════════════════════════
@@ -195,10 +187,10 @@ const GRAIN = [
   ["coherent", "Roca coherente (lava / intrusivo)", 0.90],
 ];
 
-// Abreviaturas para el eje granulométrico (escala de Wentworth)
-const GRAIN_ABBR = {
-  clay: "Ac", silt: "Li", vfs: "mf", fs: "f", ms: "m",
-  cs: "g", vcs: "mg", granule: "Gr", cobble: "Bl",
+// Rótulos del eje granulométrico (escala de Wentworth)
+const GRAIN_EJE = {
+  clay: "arcilla", silt: "limo", vfs: "muy fina", fs: "fina", ms: "media",
+  cs: "gruesa", vcs: "muy gruesa", granule: "gránulo", cobble: "grava",
 };
 
 // Paleta Munsell — chips comunes en rocas/sedimentos  [notación, nombre, hex aprox.]
@@ -511,21 +503,21 @@ const EDGE_MARGIN = 5;
 
 // Borde derecho "a mano alzada" (baja sinuosidad): camino cerrado de la unidad
 // con la arista derecha ondulada suavemente alrededor de xr. Determinista por seed.
-function freehandUnitPath(x0, xr, topY, hpx, seed, fscale = 1, ampScale = 1) {
-  const A1 = 1.9 * ampScale, A2 = 0.9 * ampScale;
-  const f1 = 0.13 * fscale, f2 = 0.31 * fscale, ph = seed * 1.7;
-  const ox = y => A1 * Math.sin(y * f1 + ph) + A2 * Math.sin(y * f2 + ph * 1.3);
+const ondaBorde = (y, seed, fscale = 1, ampScale = 1) =>
+  1.9 * ampScale * Math.sin(y * 0.13 * fscale + seed * 1.7) + 0.9 * ampScale * Math.sin(y * 0.31 * fscale + seed * 2.21);
+function bordeLibre(xr, topY, hpx, seed, fscale = 1, ampScale = 1) {
   // muestreo más denso cuando hay más sinuosidad (fscale alto) → curva suave
-  const step = Math.max(2.5, Math.min(11, 9 / fscale));
+  const step = Math.max(2.5, Math.min(5, 9 / fscale));
   const n = Math.max(2, Math.round(hpx / step));
-  let d = `M${x0},${topY.toFixed(1)}`;
+  let d = "";
   for (let i = 0; i <= n; i++) {
     const y = topY + hpx * i / n;
-    d += ` L${(xr + ox(y)).toFixed(1)},${y.toFixed(1)}`;
+    d += `${i ? " L" : ""}${(xr + ondaBorde(y, seed, fscale, ampScale)).toFixed(1)},${y.toFixed(1)}`;
   }
-  d += ` L${x0},${(topY + hpx).toFixed(1)} Z`;
   return d;
 }
+const freehandUnitPath = (x0, xr, topY, hpx, seed, fscale, ampScale) =>
+  `M${x0},${topY.toFixed(1)} L${bordeLibre(xr, topY, hpx, seed, fscale, ampScale)} L${x0},${(topY + hpx).toFixed(1)} Z`;
 
 // Capas de un paquete intercalado, de base a techo, alternando Li₂ (base) y Li₁.
 // Con rangos min–máx cada capa toma un espesor dentro de su rango (secuencia fija,
@@ -581,15 +573,15 @@ const ERO_DY = [-4, 5, -5, 3, -6, 4, -5, 5, -4, 6];
 function cPath(type, x1, x2, y) {
   if (type === "gradational") return `M${x1},${y}L${x2},${y}`;
   if (type === "erosive") {
-    const n = 10, s = (x2 - x1) / n; let d = `M${x1},${y}`;
+    const n = Math.max(2, Math.round((x2 - x1) / 13)), s = (x2 - x1) / n; let d = `M${x1},${y}`;
     for (let i = 0; i < n; i++)
-      d += ` C${x1+i*s+s*.3},${y+ERO_DY[i]} ${x1+i*s+s*.7},${y+ERO_DY[i]} ${x1+(i+1)*s},${y}`;
+      d += ` C${x1+i*s+s*.3},${y+ERO_DY[i % 10]} ${x1+i*s+s*.7},${y+ERO_DY[i % 10]} ${x1+(i+1)*s},${y}`;
     return d;
   }
   return `M${x1},${y}L${x2},${y}`;
 }
 const cClr = t => t==="erosive" ? T.rust : T.ink;
-const cWid = t => t==="erosive" ? 2 : 1.3;
+const cWid = t => t==="erosive" ? 2 : 1.5;
 const cDash = t => t==="gradational" ? "5,4" : "none";
 
 // ═══════════════════════════════════════════════════════════════
@@ -1150,24 +1142,6 @@ function SvgDefs({ totalH, spx, pre = "" }) {
       <clipPath id={`${pre}colclip`}>
         <rect x={CX} y={MT} width={CW} height={totalH * SPX} />
       </clipPath>
-      <clipPath id="colclip2">
-        <rect x={STX} y={MT} width={STW} height={totalH * SPX} />
-      </clipPath>
-      <clipPath id="biclip">
-        <rect x={BTX} y={MT} width={BTW} height={totalH * SPX} />
-      </clipPath>
-      <clipPath id="ichnoclip">
-        <rect x={ITX} y={MT} width={ITW} height={totalH * SPX} />
-      </clipPath>
-      <clipPath id="sampclip">
-        <rect x={SX} y={MT} width={SAW} height={totalH * SPX} />
-      </clipPath>
-      <clipPath id="ageclip">
-        <rect x={AGX} y={MT} width={AGW} height={totalH * SPX} />
-      </clipPath>
-      <clipPath id="fmclip">
-        <rect x={FMX} y={MT} width={FMW} height={totalH * SPX} />
-      </clipPath>
 
       {/* ── Sedimentarias clásticas ── */}
       <pattern id="p-congl" width="24" height="20" patternUnits="userSpaceOnUse">
@@ -1218,22 +1192,18 @@ function SvgDefs({ totalH, spx, pre = "" }) {
       </pattern>
 
       {/* ── Carbonatos y químicas ── */}
-      <pattern id="p-lime" width="18" height="9" patternUnits="userSpaceOnUse">
-        <rect width="18" height="9" fill="#B8C8D8"/>
-        <rect x=".5" y=".5" width="15" height="7" fill="none" stroke="#356296" strokeWidth=".7"/>
-        <rect x="9.5" y="4.5" width="15" height="7" fill="none" stroke="#356296" strokeWidth=".7"/>
+      <pattern id="p-lime" width="22" height="16" patternUnits="userSpaceOnUse">
+        <rect width="22" height="16" fill="#BCD0E2"/>
+        <path d="M0,4 H22 M0,12 H22 M5.5,4 V12 M16.5,0 V4 M16.5,12 V16" fill="none" stroke="#356296" strokeWidth=".8"/>
       </pattern>
       <pattern id="p-nlime" width="22" height="18" patternUnits="userSpaceOnUse">
         <rect width="22" height="18" fill="#A8B8C8"/>
         <ellipse cx="7" cy="6" rx="5" ry="3.5" fill="none" stroke="#356296" strokeWidth=".8"/>
         <ellipse cx="16" cy="13" rx="5.5" ry="3.5" fill="none" stroke="#356296" strokeWidth=".8"/>
       </pattern>
-      <pattern id="p-dolo" width="18" height="12" patternUnits="userSpaceOnUse">
-        <rect width="18" height="12" fill="#D8C8B0"/>
-        <rect x=".5" y=".5" width="15" height="5" fill="none" stroke="#7A5E36" strokeWidth=".7"/>
-        <rect x="9" y="6" width="15" height="5" fill="none" stroke="#7A5E36" strokeWidth=".7"/>
-        <line x1="2" y1="0" x2="6" y2="6" stroke="#7A5E36" strokeWidth=".6"/>
-        <line x1="10" y1="6" x2="14" y2="12" stroke="#7A5E36" strokeWidth=".6"/>
+      <pattern id="p-dolo" width="22" height="16" patternUnits="userSpaceOnUse">
+        <rect width="22" height="16" fill="#DCCDB6"/>
+        <path d="M0,4 H22 M0,12 H22 M7.5,4 L3.5,12 M16.5,12 L14.5,16 M18.5,0 L16.5,4" transform="translate(0,0)" fill="none" stroke="#7A5E36" strokeWidth=".8"/>
       </pattern>
       <pattern id="p-chert" width="12" height="10" patternUnits="userSpaceOnUse">
         <rect width="12" height="10" fill="#909090"/>
@@ -1252,21 +1222,28 @@ function SvgDefs({ totalH, spx, pre = "" }) {
         <line x1="0" y1="2" x2="8" y2="2" stroke="#322E2A" strokeWidth=".6"/>
       </pattern>
       {/* FGDC 636 — Sandy limestone: brick + stipple dots */}
-      <pattern id="p-sandylm" width="18" height="12" patternUnits="userSpaceOnUse">
-        <rect width="18" height="12" fill="#B8C8D0"/>
-        <rect x=".5" y=".5" width="15" height="5" fill="none" stroke="#356296" strokeWidth=".6"/>
-        <rect x="9" y="6" width="15" height="5" fill="none" stroke="#356296" strokeWidth=".6"/>
-        <circle cx="4" cy="3" r=".7" fill="#8A7820"/><circle cx="12" cy="8" r=".7" fill="#8A7820"/>
-        <circle cx="14" cy="3" r=".6" fill="#8A7820"/>
+      <pattern id="p-sandylm" width="22" height="16" patternUnits="userSpaceOnUse">
+        <rect width="22" height="16" fill="#C4D2D8"/>
+        <path d="M0,4 H22 M0,12 H22 M5.5,4 V12 M16.5,0 V4 M16.5,12 V16" fill="none" stroke="#356296" strokeWidth=".8"/>
+        <circle cx="3" cy="1.6" r="0.9" fill="#8A6A14"/>
+        <circle cx="10" cy="2" r="0.9" fill="#8A6A14"/>
+        <circle cx="2" cy="8" r="0.9" fill="#8A6A14"/>
+        <circle cx="9.5" cy="6.8" r="0.9" fill="#8A6A14"/>
+        <circle cx="14" cy="9.5" r="0.9" fill="#8A6A14"/>
+        <circle cx="19" cy="7" r="0.9" fill="#8A6A14"/>
+        <circle cx="5" cy="14" r="0.9" fill="#8A6A14"/>
+        <circle cx="12" cy="13.8" r="0.9" fill="#8A6A14"/>
       </pattern>
       {/* FGDC 635 — Oolitic limestone: brick + small circles */}
-      <pattern id="p-oolitlm" width="18" height="12" patternUnits="userSpaceOnUse">
-        <rect width="18" height="12" fill="#BCC8D4"/>
-        <rect x=".5" y=".5" width="15" height="5" fill="none" stroke="#356296" strokeWidth=".6"/>
-        <rect x="9" y="6" width="15" height="5" fill="none" stroke="#356296" strokeWidth=".6"/>
-        <circle cx="5" cy="3" r="1.4" fill="none" stroke="#356296" strokeWidth=".5"/>
-        <circle cx="13" cy="9" r="1.4" fill="none" stroke="#356296" strokeWidth=".5"/>
-        <circle cx="15" cy="3" r="1.1" fill="none" stroke="#356296" strokeWidth=".5"/>
+      <pattern id="p-oolitlm" width="22" height="16" patternUnits="userSpaceOnUse">
+        <rect width="22" height="16" fill="#C2D1DF"/>
+        <path d="M0,4 H22 M0,12 H22 M5.5,4 V12 M16.5,0 V4 M16.5,12 V16" fill="none" stroke="#356296" strokeWidth=".8"/>
+        <circle cx="2.5" cy="8" r="1.5" fill="#F2F6FA" stroke="#356296" strokeWidth=".6"/>
+        <circle cx="10" cy="7" r="1.5" fill="#F2F6FA" stroke="#356296" strokeWidth=".6"/>
+        <circle cx="14" cy="9.6" r="1.5" fill="#F2F6FA" stroke="#356296" strokeWidth=".6"/>
+        <circle cx="19" cy="7.4" r="1.5" fill="#F2F6FA" stroke="#356296" strokeWidth=".6"/>
+        <circle cx="7" cy="14" r="1.5" fill="#F2F6FA" stroke="#356296" strokeWidth=".6"/>
+        <circle cx="7" cy="1.6" r="1.5" fill="#F2F6FA" stroke="#356296" strokeWidth=".6"/>
       </pattern>
       {/* FGDC 626 — Chalk: very fine horizontal lines + stipple */}
       <pattern id="p-chalk" width="10" height="8" patternUnits="userSpaceOnUse">
@@ -1276,11 +1253,10 @@ function SvgDefs({ totalH, spx, pre = "" }) {
         <circle cx="5" cy="1" r=".35" fill="#C0B8A8"/><circle cx="9" cy="3" r=".35" fill="#C0B8A8"/>
       </pattern>
       {/* FGDC 623 — Marl / calcareous shale: horizontal lines + brick hints */}
-      <pattern id="p-marl" width="18" height="10" patternUnits="userSpaceOnUse">
-        <rect width="18" height="10" fill="#B0B8A8"/>
-        <line x1="0" y1="3" x2="18" y2="3" stroke="#5A6E56" strokeWidth=".7"/>
-        <line x1="0" y1="7" x2="18" y2="7" stroke="#5A6E56" strokeWidth=".7"/>
-        <rect x="4" y="3.5" width="8" height="3" fill="none" stroke="#356296" strokeWidth=".5"/>
+      <pattern id="p-marl" width="22" height="16" patternUnits="userSpaceOnUse">
+        <rect width="22" height="16" fill="#B7C0AE"/>
+        <path d="M0,4 H22 M0,12 H22 M5.5,4 V12 M16.5,0 V4 M16.5,12 V16" fill="none" stroke="#4F6A4C" strokeWidth=".8"/>
+        <path d="M8,8 H20 M0,8 H3 M2,1 H13 M2,15 H13" fill="none" stroke="#4F6A4C" strokeWidth=".6"/>
       </pattern>
 
       {/* ── Volcánicas — lavas ── */}
@@ -1686,6 +1662,86 @@ function SvgDefs({ totalH, spx, pre = "" }) {
   );
 }
 
+// ── Disposición de la columna dibujada ──
+// La columna litológica está fija en CX; las pistas se apilan hacia ambos lados y solo
+// aparecen las que tienen datos. El `viewBox` parte en x0 (puede ser negativo).
+const ALTO_LINEA = 14, LEY_COLS = 3, LEY_FILA = 20;
+function pistas(units, samples) {
+  const con = f => units.some(f), P = {};
+  let x = CX - 6;
+  if (samples.length) { P.muestras = x - SAW; x = P.muestras - 6; }
+  P.eje = x; x -= 40;
+  if (con(u => (u.formation || "").trim())) x = P.fm = x - FMW;
+  if (con(u => (u.age || "").trim()))       x = P.edad = x - AGW;
+  P.x0 = x - 10;
+  let r = CX + CW;
+  const der = (k, w, hay) => { if (hay) { P[k] = r + 5; r = P[k] + w; } };
+  der("estr", STW, con(u => (u.structSymbols || []).some(findS)));
+  der("bi",   BTW, con(u => u.bioturbIndex != null));
+  der("icno", ITW, con(u => (u.traceIchnos || []).some(findI)));
+  P.der = r; P.texto = r + 22;
+  P.foto = P.texto + TXW - PHW - 12;
+  P.W = P.texto + TXW - P.x0;
+  return P;
+}
+const biColor = v => ["#E6EFF7", "#CFE0EE", "#B0CCE1", "#8FB4D0", "#6E9ABD", "#4F80A8", "#33648C"][v] || "#33648C";
+
+// Corta un texto en líneas de hasta n caracteres, por palabras
+function enLineas(t, n) {
+  const out = [""];
+  String(t).split(/\s+/).forEach(p => {
+    const k = out.length - 1;
+    if (!out[k]) out[k] = p; else if (out[k].length + 1 + p.length <= n) out[k] += " " + p; else out.push(p);
+  });
+  return out;
+}
+
+// Texto al costado de cada unidad: solo las líneas que caben en su alto (mínimo una) y
+// corrido lo justo para no pisar a la vecina. Si no caben todas, calla las más delgadas.
+function etiquetas(units, cumH, spx, P) {
+  const total = units.reduce((s, u) => s + u.thickness, 0), yTecho = MT, yBase = MT + total * spx;
+  const lista = units.map((u, i) => {
+    const hpx = u.thickness * spx, ln = [{ lito: findL(u.lithoId)[1] }];
+    const n = Math.floor((TXW - (u.photo ? PHW + 24 : 0)) / 5.9);
+    const mas = (t, o) => enLineas(t, n).forEach(q => ln.push({ t: q, ...o }));
+    if (u.lithoId2 && u.lithoId2 !== u.lithoId) {
+      const r = Math.round((u.lithoRatio ?? 0.5) * 100);
+      const ra = rangeCm(u.interpLi1MinCm, u.interpLi1MaxCm), rb = rangeCm(u.interpLi2MinCm, u.interpLi2MaxCm);
+      // con ambos rangos la proporción la dan los espesores, no el selector
+      mas(`intercalada con ${findL(u.lithoId2)[1]}${ra && rb ? "" : ` (${r}/${100 - r})`}`, { c: T.text });
+      const ib = interBeds(u, spx);
+      if (ib) {
+        const txt = x => x[0] === x[1] ? `${x[0]}` : `${x[0]}–${x[1]}`;
+        mas([ra && `Li₁ ${txt(ra)} cm`, rb && `Li₂ ${txt(rb)} cm`].filter(Boolean).join(" · ")
+          + (ib.k > 1.05 ? ` (capas ×${ib.k < 10 ? ib.k.toFixed(1) : Math.round(ib.k)})` : ""));
+      }
+    }
+    if (u.color)         mas(`Color: ${u.color}`);
+    if (u.structures)    mas(u.structures, { it: true });
+    if (u.fossilsDating) mas(`Fósiles / datación: ${u.fossilsDating}`, { c: T.indigo });
+    if (u.environment)   mas(`Ambiente: ${u.environment}`, { c: T.green });
+    if (u.paleocurrent)  mas(`Paleocorriente: ${u.paleocurrent}`, { c: T.rustDk });
+    if (u.weathering && u.weathering !== "fresco") mas(`Meteorización: ${u.weathering}`);
+    if (u.notes)         mas(`Nota: ${u.notes}`);
+    const caben = Math.max(1, Math.floor(hpx / ALTO_LINEA)), lineas = ln.slice(0, caben);
+    if (ln.length > caben && caben > 1) {
+      const z = lineas[caben - 1];
+      lineas[caben - 1] = { ...z, t: z.t.replace(/[\s.,;]+$/, "") + " …" };
+    }
+    return { u, i, midY: yBase - (cumH[i] + u.thickness / 2) * spx, lineas };
+  });
+  let suma = lista.reduce((s, q) => s + q.lineas.length * ALTO_LINEA, 0);
+  [...lista].sort((a, b) => a.u.thickness - b.u.thickness).forEach(q => {
+    if (suma > yBase - yTecho + ALTO_LINEA && lista.length > 1) { suma -= q.lineas.length * ALTO_LINEA; q.lineas = []; }
+  });
+  const vis = lista.filter(q => q.lineas.length).reverse();       // de techo a base
+  let y = yTecho - 4;
+  vis.forEach(q => { const h = q.lineas.length * ALTO_LINEA; q.y = y = Math.max(y, q.midY - h / 2); y += h; });
+  y = Math.max(yBase + 4, yTecho + suma - 4);
+  [...vis].reverse().forEach(q => { const h = q.lineas.length * ALTO_LINEA; q.y = Math.min(q.y, y - h); y = q.y; });
+  return lista;
+}
+
 // ═══════════════════════════════════════════════════════════════
 // COLUMNA LITOLÓGICA — unidades, contactos y marco (sin pistas ni textos)
 // La usan el editor, la textura del 3D y el panel de correlación. Dibuja desde
@@ -1697,9 +1753,21 @@ function ColumnaLitologica({ units, spx, edgeStyle, pre = "" }) {
   const cumH = units.map(u => { const c = acc; acc += u.thickness; return c; });
   const totalH = units.reduce((s, u) => s + u.thickness, 0);
   const yOf = d => MT + (totalH - d) * SPX;
+  const tinta = { fill: "none", stroke: T.ink, strokeWidth: 1.1, strokeLinejoin: "round" };
+  // x del borde derecho de una unidad a la altura y (la litología más saliente si es intercalada)
+  const bordeEn = (u, i, y) => {
+    if (u.lithoId === "covered") return CX + CW * GRAIN[0][2];
+    const w1 = findG(u.grainSize)[2], w2 = u.lithoId2 && u.lithoId2 !== u.lithoId ? findG(findL(u.lithoId2)[3])[2] : 0;
+    const x = CX + CW * Math.max(w1, w2);
+    return edgeStyle === "freehand" ? Math.min(x, CX + CW - EDGE_MARGIN) + (w2 ? 0 : ondaBorde(y, i + 1)) : x;
+  };
   return (
     <>
         <g clipPath={`url(#${pre}colclip)`}>
+          <rect x={CX} y={MT} width={CW} height={totalH * SPX} fill="#FFFCF2" />
+          {/* límites fango | arena | grava */}
+          {[0.22, 0.79].map(g => <line key={g} x1={CX + g * CW} x2={CX + g * CW} y1={MT} y2={MT + totalH * SPX}
+            stroke={T.border} strokeWidth="0.7" strokeDasharray="1,4" />)}
           {units.map((u, i) => {
             const topY = yOf(cumH[i] + u.thickness);
             const hpx  = u.thickness * SPX;
@@ -1744,10 +1812,8 @@ function ColumnaLitologica({ units, spx, edgeStyle, pre = "" }) {
               if (isCov) {
                 return (
                   <g key={u.id}>
-                    <rect x={CX} y={topY} width={CW} height={hpx}
-                      fill={T.card} opacity="0.94" />
                     <rect x={CX} y={topY} width={uw} height={hpx}
-                      fill="white" stroke={T.border} strokeWidth="0.6" />
+                      fill="white" stroke={T.text3} strokeWidth="0.9" />
                     {hpx > 10 && <>
                       <line x1={CX + 2} y1={topY + 2} x2={CX + uw - 2} y2={topY + hpx - 2}
                         stroke={T.text3} strokeWidth="0.9" />
@@ -1761,22 +1827,18 @@ function ColumnaLitologica({ units, spx, edgeStyle, pre = "" }) {
                 const xr = Math.min(CX + uw, CX + CW - EDGE_MARGIN);
                 return (
                   <g key={u.id}>
-                    <rect x={CX} y={topY} width={CW} height={hpx}
-                      fill={T.card} opacity="0.94" />
                     <path d={freehandUnitPath(CX, xr, topY, hpx, i + 1)}
                       fill={`url(#${li[2]})`} />
                     {modOverlays}
+                    <path d={"M" + bordeLibre(xr, topY, hpx, i + 1)} {...tinta} />
                   </g>
                 );
               }
               return (
                 <g key={u.id}>
                   <rect x={CX} y={topY} width={uw} height={hpx} fill={`url(#${li[2]})`} />
-                  {uw < CW && (
-                    <rect x={CX + uw} y={topY} width={CW - uw} height={hpx}
-                      fill={T.card} opacity="0.94" />
-                  )}
                   {modOverlays}
+                  <line x1={CX + uw} x2={CX + uw} y1={topY} y2={topY + hpx} {...tinta} />
                 </g>
               );
             }
@@ -1819,15 +1881,18 @@ function ColumnaLitologica({ units, spx, edgeStyle, pre = "" }) {
                     ? <path fill={fill} d={freehandUnitPath(CX, Math.min(CX + w, CX + CW - EDGE_MARGIN),
                         c.y, c.h, c.isA ? i + 1 : i + 101, fs, as)} />
                     : <rect x={CX} y={c.y} width={w} height={c.h} fill={fill} />}
-                  <line x1={CX} y1={c.y + c.h} x2={CX + Math.max(uwA, uwB)} y2={c.y + c.h}
-                    stroke="rgba(0,0,0,0.22)" strokeWidth="0.4" />
+                  <path {...tinta} strokeWidth={c.h < 5 ? 0.6 : 1}
+                    d={fh ? "M" + bordeLibre(Math.min(CX + w, CX + CW - EDGE_MARGIN), c.y, c.h, c.isA ? i + 1 : i + 101, fs, as)
+                      : `M${CX + w},${c.y} v${c.h}`} />
+                  {/* límite entre capas del paquete; el último es el contacto de la unidad */}
+                  {c.y + c.h < topY + hpx - 0.5 && (
+                    <line x1={CX} y1={c.y + c.h} x2={Math.min(CX + Math.max(uwA, uwB), CX + CW - (fh ? EDGE_MARGIN : 0))} y2={c.y + c.h}
+                      stroke={T.ink} strokeWidth={c.h < 5 ? 0.4 : 0.7} />)}
                 </g>
               );
             });
             return (
               <g key={u.id}>
-                <rect x={CX} y={topY} width={CW} height={hpx}
-                  fill={T.card} opacity="0.94" />
                 {bands}
                 {modOverlays}
               </g>
@@ -1838,22 +1903,20 @@ function ColumnaLitologica({ units, spx, edgeStyle, pre = "" }) {
         {units.map((u, i) => {
           if (i === 0) return null;
           const y = yOf(cumH[i]);
-          // Ancho del contacto = max entre la unidad inferior (i) y la superior (i-1)
-          const uwU = u.lithoId === "covered" ? CW * GRAIN[0][2] : CW * findG(u.grainSize)[2];
-          const uwP = units[i-1].lithoId === "covered" ? CW * GRAIN[0][2] : CW * findG(units[i-1].grainSize)[2];
-          const cx2 = CX + Math.max(uwU, uwP);
+          const cx2 = Math.max(bordeEn(u, i, y), bordeEn(units[i - 1], i - 1, y));   // hasta la capa más saliente
           return (
             <path key={`c${u.id}`} d={cPath(u.contactBottom, CX, cx2, y)}
               fill="none" stroke={cClr(u.contactBottom)}
-              strokeWidth={cWid(u.contactBottom)} strokeLinecap="round"
+              strokeWidth={Math.min(cWid(u.contactBottom), Math.max(0.5, Math.min(u.thickness, units[i - 1].thickness) * SPX * 0.3))} strokeLinecap="round"
               strokeDasharray={cDash(u.contactBottom)} />
           );
         })}
 
-        <rect x={CX} y={MT} width={CW} height={totalH * SPX}
-          fill="none" stroke={T.ink} strokeWidth="1.2" />
-        <line x1={CX} y1={MT} x2={CX + CW} y2={MT}
-          stroke={T.ink} strokeWidth="2.4" />
+        {/* pista en gris; el perfil (eje, techo y base) en tinta */}
+        <rect x={CX} y={MT} width={CW} height={totalH * SPX} fill="none" stroke={T.text3} strokeWidth="0.6" />
+        {units.length > 0 && (
+          <path fill="none" stroke={T.ink} strokeWidth="1.6" strokeLinejoin="round"
+            d={`M${bordeEn(units[units.length - 1], units.length - 1, MT)},${MT} H${CX} V${MT + totalH * SPX} H${bordeEn(units[0], 0, MT + totalH * SPX)}`} />)}
     </>
   );
 }
@@ -1881,13 +1944,13 @@ function LithoPicker({ value, onChange, exclude }) {
       <button type="button" onClick={() => { if (!open) { setExpanded(new Set(li ? [li[4]] : [])); } setOpen(!open); }}
         style={{
           width: "100%", textAlign: "left", padding: "6px 8px",
-          fontFamily: MONO, fontSize: 11.5,
+          fontFamily: SANS, fontSize: 13,
           border: `1px solid ${T.inputBd}`, background: T.inputBg,
           color: T.text, borderRadius: 3, cursor: "pointer",
           display: "flex", justifyContent: "space-between", alignItems: "center",
         }}>
         <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{li[1]}</span>
-        <span style={{ fontSize: 9, color: T.text3, flexShrink: 0, marginLeft: 4 }}>{open ? "▲" : "▼"}</span>
+        <span style={{ fontSize: 11, color: T.text3, flexShrink: 0, marginLeft: 4 }}>{open ? "▲" : "▼"}</span>
       </button>
       {open && (
         <div style={{
@@ -1906,21 +1969,21 @@ function LithoPicker({ value, onChange, exclude }) {
               <div key={g}>
                 <div onClick={() => toggle(g)} style={{
                   padding: "9px 10px", cursor: "pointer",
-                  background: T.panelAlt, fontFamily: SANS, fontSize: 10,
+                  background: T.panelAlt, fontFamily: SANS, fontSize: 12,
                   fontWeight: 700, color: T.borderDk, borderBottom: `1px solid ${T.border}`,
                   display: "flex", justifyContent: "space-between", alignItems: "center",
                   userSelect: "none", position: "sticky", top: 0, zIndex: 1,
                   letterSpacing: ".02em",
                 }}>
                   <span>{g}</span>
-                  <span style={{ fontSize: 8, color: T.text3 }}>{isExp ? "▼" : "▶"} {items.length}</span>
+                  <span style={{ fontSize: 11, color: T.text3 }}>{isExp ? "▼" : "▶"} {items.length}</span>
                 </div>
                 {isExp && items.map(l => (
                   <div key={l[0]}
                     onClick={() => { onChange(l[0]); setOpen(false); }}
                     style={{
-                      padding: "9px 14px", cursor: "pointer", fontSize: 12,
-                      fontFamily: MONO, color: l[0] === value ? T.green : T.text,
+                      padding: "9px 14px", cursor: "pointer", fontSize: 13,
+                      fontFamily: SANS, color: l[0] === value ? T.green : T.text,
                       fontWeight: l[0] === value ? 700 : 400,
                       background: l[0] === value ? "#E3EEDD" : "transparent",
                       borderBottom: `1px solid ${T.border}`,
@@ -2120,7 +2183,7 @@ function ColumnaEstratigrafica() {
   // Escala vertical dinámica (px/m)
   const SPX = totalH <= 0 ? 50
     : scaleMode === "auto"
-      ? Math.max(SPX_MIN, Math.min(SPX_MAX, FIT_TARGET / totalH))
+      ? Math.max(SPX_MIN, Math.min(SPX_MAX, Math.max(FIT_TARGET, units.length * (ALTO_LINEA + 1)) / totalH))
       : (Number(scaleMode) || 50);
   const cumH = useMemo(() => {
     let a = 0;
@@ -2128,32 +2191,36 @@ function ColumnaEstratigrafica() {
   }, [units]);
   const yOf = d => MT + (totalH - d) * SPX;
 
-  const usedLith = LITH.filter(l => units.some(u => u.lithoId === l[0] || u.lithoId2 === l[0]));
-  const legRows  = Math.ceil(Math.max(usedLith.length, 1) / 2);
-  const usedStruct = STRUCTS.filter(s => units.some(u => (u.structSymbols || []).includes(s[0])));
-  const structRows = Math.ceil(usedStruct.length / 2);
-  const usedSampleTypes = SAMPLE_TYPES.filter(t => samples.some(s => s.type === t[0]));
-  const sampRows = Math.ceil(usedSampleTypes.length / 2);
-  const usedMods = MOD_TYPES.filter(m => units.some(u => u.modTecho?.type === m[0] || u.modMuro?.type === m[0]));
-  const modRows = Math.ceil(usedMods.length / 2);
-  const usedIchno = ICHNO_TYPES.filter(t => units.some(u => (u.traceIchnos || []).includes(t[0])));
-  const ichnoRows = Math.ceil(usedIchno.length / 2);
-  const hasBI = units.some(u => u.bioturbIndex != null);
-  // posiciones verticales (dentro del grupo de leyenda) — cursor secuencial
-  let legCur = 82 + Math.max(1, legRows) * 17;        // fin del bloque litologías
-  const structsTopY = legCur + 14;
-  if (usedStruct.length) legCur = structsTopY + 18 + structRows * 17;
-  const sampTopY = legCur + 14;
-  if (usedSampleTypes.length) legCur = sampTopY + 18 + sampRows * 17;
-  const modsTopY = legCur + 14;
-  if (usedMods.length) legCur = modsTopY + 18 + modRows * 17;
-  const ichnoTopY = legCur + 14;
-  if (usedIchno.length) legCur = ichnoTopY + 18 + ichnoRows * 17;
-  const biTopY = legCur + 14;
-  if (hasBI) legCur = biTopY + 34;
-  const legH = 24 + legCur + 16;
-  const svgH     = MT + totalH * SPX + legH;
-  const svgW     = SW;
+  const P = pistas(units, samples), altoCol = totalH * SPX;
+  const cabecera = { fontSize: 10.5, fontWeight: 600, fill: T.text2 };
+  // Leyenda: [título, [[clave, ícono, texto]]]; el alto sale de la cantidad de filas
+  const trama = (p, op) => <rect width="28" height="15" fill={`url(#${p})`} fillOpacity={op} stroke={T.ink} strokeWidth=".7" />;
+  const simbolo = g => <g transform="translate(14,8) scale(0.75)">{g}</g>;
+  let legCur = 0;
+  const leyenda = [
+    ["Contactos", CONTACTS.map(([c, n]) => [c, <path d={cPath(c, 0, 30, 8)} fill="none" stroke={cClr(c)}
+      strokeWidth={cWid(c)} strokeDasharray={cDash(c)} />, n])],
+    ["Litologías", LITH.filter(l => units.some(u => u.lithoId === l[0] || u.lithoId2 === l[0])).map(l => [l[0],
+      l[0] === "covered" ? <path d="M0,0 h28 v15 h-28 z L28,15 M28,0 L0,15" fill="#fff" stroke={T.text3} strokeWidth=".9" /> : trama(l[2]), l[1]])],
+    ["Modificadores de zona", MOD_TYPES.filter(m => units.some(u => u.modTecho?.type === m[0] || u.modMuro?.type === m[0]))
+      .map(m => [m[0], trama(m[2], 0.72), m[1]])],
+    ["Estructuras", STRUCTS.filter(s => units.some(u => (u.structSymbols || []).includes(s[0])))
+      .map(s => [s[0], simbolo(glyphEls(s[0], `lg${s[0]}`)), s[1]])],
+    ["Trazas fósiles", ICHNO_TYPES.filter(t => units.some(u => (u.traceIchnos || []).includes(t[0])))
+      .map(t => [t[0], simbolo(ichnoGlyphEls(t[0], `lg${t[0]}`)), t[1]])],
+    ["Índice de bioturbación (BI)", ["sin bioturbación", "<10 % bioturbado", "10–40 %", "40–60 %", "60–90 %", ">90 %", "bioturbación completa"]
+      .map((d, v) => [v, <rect width="28" height="15" fill={biColor(v)} stroke={T.ink} strokeWidth=".7" />, `${v} · ${d}`])
+      .filter(([v]) => units.some(u => u.bioturbIndex === v))],
+    ["Muestras", SAMPLE_TYPES.filter(t => samples.some(s => s.type === t[0]))
+      .map(t => [t[0], <circle cx={14} cy={8} r="4.5" fill={t[2]} />, t[1]])],
+  ].filter(b => b[1].length).map(([titulo, items]) => {
+    const y = legCur;
+    legCur += 12 + Math.ceil(items.length / LEY_COLS) * LEY_FILA + 18;
+    return { titulo, items, y };
+  });
+  const legH = 30 + legCur;
+  const svgH     = MT + altoCol + legH;
+  const svgW     = P.W;
   const _e1 = parseFloat(meta.utmE), _n1 = parseFloat(meta.utmN);
   const _e2 = parseFloat(meta.utmE2), _n2 = parseFloat(meta.utmN2);
   const sectionAz = [_e1, _n1, _e2, _n2].every(Number.isFinite) ? utmBearing(_e1, _n1, _e2, _n2) : null;
@@ -2194,7 +2261,7 @@ function ColumnaEstratigrafica() {
     }).catch(() => {
       if (!saveErrShown.current) {
         saveErrShown.current = true;
-        showToast("⚠ Este navegador no permite autoguardar: usá 💾 GUARDAR");
+        showToast("⚠ Este navegador no permite autoguardar: usa «Guardar»");
       }
     });
   };
@@ -2273,7 +2340,7 @@ function ColumnaEstratigrafica() {
       setPanelTab("thickness"); return true;
     }
     const t = realFor(f);
-    if (t == null || t <= 0) { showToast("⚠ Cargá rumbo, manteo, dh y Δh (o espesor manual)"); return true; }
+    if (t == null || t <= 0) { showToast("⚠ Carga rumbo, manteo, dh y Δh (o espesor manual)"); return true; }
     return false;
   };
   const doAdd = () => {
@@ -2422,7 +2489,7 @@ function ColumnaEstratigrafica() {
     if (units.length === 0) { showToast("⚠ No hay datos para exportar"); return; }
     const E = parseFloat(meta.utmE), N = parseFloat(meta.utmN);
     if (!isFinite(E) || !isFinite(N)) {
-      showToast("⚠ Cargá las coordenadas UTM en la pestaña Ubicación");
+      showToast("⚠ Carga las coordenadas UTM en la pestaña Ubicación");
       setPanelTab("meta"); return;
     }
     const zone = parseInt(meta.utmZone, 10) || 19;
@@ -2459,7 +2526,7 @@ function ColumnaEstratigrafica() {
     const { project, author, date, datum, utmZone, utmHemi } = meta;
     const c = nuevaCol({ meta: { project, author, date, datum, utmZone, utmHemi } });
     irA(c.id, [...todas, c]); setPanelTab("meta"); setMobileView("edit");
-    showToast("✓ Columna nueva: cargá su ubicación y sus unidades");
+    showToast("✓ Columna nueva: carga su ubicación y sus unidades");
   };
   const colDuplicar = () => {
     const c = nuevaCol({ meta: { ...meta, locality: ((meta.locality || "Columna") + " (copia)") }, units, samples });
@@ -2526,7 +2593,7 @@ function ColumnaEstratigrafica() {
       showToast("⚠ Este dispositivo no expone GPS al navegador"); return;
     }
     if (location.protocol !== "https:" && location.hostname !== "localhost") {
-      showToast("⚠ El GPS solo funciona en https (abrí la PWA desde GitHub Pages)"); return;
+      showToast("⚠ El GPS solo funciona en https (abre la PWA desde GitHub Pages)"); return;
     }
     showToast("📍 Pidiendo GPS… (acepta el permiso)");
     navigator.geolocation.getCurrentPosition(pos => {
@@ -2616,22 +2683,22 @@ function ColumnaEstratigrafica() {
 
   // ── Styles ─────────────────────────────────────────────────────
   const inputStyle = {
-    width: "100%", fontFamily: MONO, fontSize: 11.5,
+    width: "100%", fontFamily: SANS, fontSize: 13,
     padding: "6px 8px", border: `1px solid ${T.inputBd}`,
     background: T.inputBg, color: T.text, borderRadius: 3, outline: "none",
   };
-  const lblStyle = { fontSize: 10.5, color: T.text2, fontFamily: SANS,
+  const lblStyle = { fontSize: 12.5, color: T.text2, fontFamily: SANS,
     display: "flex", flexDirection: "column", gap: 4, fontWeight: 500 };
   const secStyle = {
-    fontSize: 10, color: T.borderDk, fontFamily: SERIF, fontStyle: "italic",
-    letterSpacing: ".08em", marginTop: 12, paddingTop: 9,
+    fontSize: 12, color: T.borderDk, fontFamily: SERIF, fontStyle: "italic",
+    letterSpacing: ".04em", marginTop: 14, paddingTop: 11,
     borderTop: `1px solid ${T.border}`, textTransform: "uppercase",
   };
   const btnBase = {
-    fontFamily: MONO, fontSize: 11, padding: "7px 11px",
+    fontFamily: SANS, fontSize: 12.5, padding: "7px 11px",
     border: `1px solid ${T.borderDk}`, borderRadius: 3, cursor: "pointer",
     background: T.card, color: T.text, fontWeight: 500,
-    letterSpacing: ".03em", transition: "all .12s",
+    transition: "all .12s",
   };
   const btnPrimary = {
     ...btnBase, background: T.green, color: T.hdrFg,
@@ -2639,7 +2706,7 @@ function ColumnaEstratigrafica() {
     boxShadow: "0 2px 0 rgba(45,95,78,.3)",
   };
   // En móvil agrandamos el target táctil (mín. ~34 px de alto) sin tocar el desktop
-  const btnSmall = { ...btnBase, fontSize: isNarrow ? 12 : 10,
+  const btnSmall = { ...btnBase, fontSize: isNarrow ? 13 : 12,
     padding: isNarrow ? "7px 12px" : "2px 7px",
     minHeight: isNarrow ? 34 : undefined };
   // Botón de grupo toggle (selección excluyente): verde si activo
@@ -2688,31 +2755,30 @@ function ColumnaEstratigrafica() {
                       letterSpacing: ".02em" }}>
           Columna&nbsp;Estratigráfica
         </div>
-        <div style={{ fontSize: 11, fontFamily: MONO, color: T.gold,
-                      letterSpacing: ".15em", borderLeft: `1px solid ${T.gold}`,
+        <div style={{ fontSize: 12.5, color: "#D9B25C", borderLeft: `1px solid ${T.gold}`,
                       paddingLeft: 16, marginLeft: 6 }}>
-          EDITOR DE CAMPO · v5.1
+          Editor de campo · v__VERSION__
         </div>
         <div style={{ flex: 1 }} />
         <div style={{ display: "flex", gap: 7, flexWrap: "wrap" }}>
-          {[["💾 GUARDAR", exportJson, "Guardar todo sin pérdida, con fotos: .col.json (una columna) o .cols.json (proyecto con varias)"],
-            ["📂 ABRIR", () => jsonInputRef.current?.click(), "Abrir columnas .col.json (se agregan al proyecto) o un proyecto .cols.json (lo reemplaza)"],
+          {[["💾 Guardar", exportJson, "Guardar todo sin pérdida, con fotos: .col.json (una columna) o .cols.json (proyecto con varias)"],
+            ["📂 Abrir", () => jsonInputRef.current?.click(), "Abrir columnas .col.json (se agregan al proyecto) o un proyecto .cols.json (lo reemplaza)"],
             ...(!isNarrow ? [
-              ["⬇ TEMPLATE CSV", downloadTemplate, "Descargar template CSV con ejemplos"],
-              ["⬆ CARGAR CSV", () => csvInputRef.current?.click(), "Cargar columna desde CSV"],
+              ["Plantilla CSV", downloadTemplate, "Descargar plantilla CSV con ejemplos"],
+              ["Cargar CSV", () => csvInputRef.current?.click(), "Cargar columna desde CSV"],
             ] : []),
-            ["EXPORTAR CSV", exportCsv, "Exportar columna actual a CSV"],
-            ["EXPORTAR SVG", exportSvg, "Descargar columna como SVG"],
+            ["Exportar CSV", exportCsv, "Exportar columna actual a CSV"],
+            ["Exportar SVG", exportSvg, "Descargar columna como SVG"],
             ["🖨 PDF", printColumn, "Imprimir / exportar a PDF (solo la columna)"],
-            ["⊕ GOOGLE EARTH", exportKmz, "Exportar a Google Earth (KMZ) usando las coordenadas UTM"]].map(([label, fn, tip]) => (
+            ["Google Earth", exportKmz, "Exportar a Google Earth (KMZ) usando las coordenadas UTM"]].map(([label, fn, tip]) => (
             <button key={label} onClick={fn} title={tip} style={{
               ...btnBase, background: "transparent", color: T.hdrFg,
-              border: `1px solid ${T.gold}`, fontSize: 10.5,
+              border: `1px solid ${T.gold}`, fontSize: 12.5,
             }}>{label}</button>
           ))}
           <button onClick={() => setShowHelp(true)} style={{
             ...btnBase, background: T.gold, color: T.hdrBg,
-            border: `1px solid ${T.gold}`, fontSize: 10.5, fontWeight: 700,
+            border: `1px solid ${T.gold}`, fontSize: 12.5, fontWeight: 700,
           }} title="Guía de valores válidos para el CSV">?</button>
         </div>
       </div>
@@ -2748,7 +2814,7 @@ function ColumnaEstratigrafica() {
             background: T.panelAlt, borderBottom: `1px solid ${T.border}` }}>
             {[["edit", "✎ Editar"], ["column", "📊 Columna"]].map(([id, lbl]) => (
               <button key={id} onClick={() => setMobileView(id)} style={{
-                flex: 1, padding: "13px 6px", fontFamily: MONO, fontSize: 13.5,
+                flex: 1, padding: "13px 6px", fontFamily: SANS, fontSize: 15,
                 border: "none", cursor: "pointer", letterSpacing: ".03em",
                 borderBottom: `3px solid ${mobileView === id ? T.green : "transparent"}`,
                 background: mobileView === id ? T.panel : "transparent",
@@ -2760,7 +2826,7 @@ function ColumnaEstratigrafica() {
 
         {/* ═══ FORM PANEL ═══ */}
         <div style={{
-          width: isNarrow ? "100%" : 296,
+          width: isNarrow ? "100%" : 336,
           flex: isNarrow ? "1 1 auto" : "0 0 auto", minHeight: 0,
           background: T.panel,
           borderRight: isNarrow ? "none" : `1px solid ${T.border}`,
@@ -2773,7 +2839,7 @@ function ColumnaEstratigrafica() {
                         background: T.panel, flexShrink: 0 }}>
             {PANEL_TABS.map(([id, lbl]) => (
               <button key={id} onClick={() => setPanelTab(id)} style={{
-                flex: 1, fontFamily: MONO, fontSize: 10.5, padding: "9px 4px",
+                flex: "1 1 auto", fontFamily: SANS, fontSize: 12.5, padding: "11px 3px", whiteSpace: "nowrap",
                 cursor: "pointer", border: "none",
                 borderBottom: `2px solid ${panelTab === id ? T.green : "transparent"}`,
                 background: panelTab === id ? T.panelAlt : "transparent",
@@ -2801,7 +2867,7 @@ function ColumnaEstratigrafica() {
           <div style={{
             padding: "10px 16px", background: T.panelAlt,
             borderBottom: `1px solid ${T.border}`,
-            fontFamily: SERIF, fontSize: 13, fontStyle: "italic",
+            fontFamily: SERIF, fontSize: 14, fontStyle: "italic",
             color: T.text, display: "flex", alignItems: "center", gap: 8,
           }}>
             <span style={{ color: editId ? T.rust : T.indigo, fontSize: 16 }}>📐</span>
@@ -2819,9 +2885,9 @@ function ColumnaEstratigrafica() {
                   ["manual", "✍️ Ingresar manual", "medición directa (ej. ritmitas)"]].map(([v, l, d]) => (
                   <button key={v} type="button" onClick={() => ff("thicknessMode", v)}
                     style={{ ...tgStyle(f.thicknessMode === v), padding: "7px 8px",
-                      fontSize: 10.5, textAlign: "left", lineHeight: 1.35 }}>
+                      fontSize: 12.5, textAlign: "left", lineHeight: 1.35 }}>
                     <div>{l}</div>
-                    <div style={{ fontSize: 9, color: T.text3, fontFamily: SERIF,
+                    <div style={{ fontSize: 11, color: T.text3, fontFamily: SERIF,
                       fontStyle: "italic", marginTop: 1 }}>{d}</div>
                   </button>
                 ))}
@@ -2833,7 +2899,7 @@ function ColumnaEstratigrafica() {
                 <input type="number" min="0.001" step="0.01" placeholder="ej: 0.50  (50 cm)"
                   value={f.thickness} onChange={e => ff("thickness", e.target.value)}
                   style={inputStyle} />
-                <span style={{ fontSize: 9.5, color: T.text3, fontStyle: "italic", fontFamily: SERIF }}>
+                <span style={{ fontSize: 11.5, color: T.text3, fontStyle: "italic", fontFamily: SERIF }}>
                   Ideal para ritmitas finas o cuando la columna está medida con flexómetro
                   contra el afloramiento.
                 </span>
@@ -2850,8 +2916,8 @@ function ColumnaEstratigrafica() {
                       <input type="text" placeholder="ej: 320  ·  N40°W  ·  040"
                         value={f.rumbo} onChange={e => ff("rumbo", e.target.value)}
                         style={{ ...inputStyle, borderColor: err ? T.danger : T.inputBd }} />
-                      {err && <span style={{ color: T.danger, fontSize: 9.5 }}>Formato no reconocido</span>}
-                      {!err && az != null && <span style={{ color: T.green, fontSize: 9.5 }}>→ Azimut {az.toFixed(1)}°</span>}
+                      {err && <span style={{ color: T.danger, fontSize: 11.5 }}>Formato no reconocido</span>}
+                      {!err && az != null && <span style={{ color: T.green, fontSize: 11.5 }}>→ Azimut {az.toFixed(1)}°</span>}
                     </>
                   );
                 })()}
@@ -2869,7 +2935,7 @@ function ColumnaEstratigrafica() {
                     {[["derecha", "Der. (+90°)"], ["izquierda", "Izq. (−90°)"]].map(([v, l]) => (
                       <button key={v} type="button" onClick={() => ff("dirBuz", v)}
                         style={{ ...tgStyle(f.dirBuz === v), padding: "6px 4px",
-                          fontSize: 10 }}>{l}</button>
+                          fontSize: 12 }}>{l}</button>
                     ))}
                   </div>
                 </div>
@@ -2882,10 +2948,10 @@ function ColumnaEstratigrafica() {
                   placeholder={sectionAz != null ? `default ${Math.round(sectionAz)}° (de UTM)` : "0–360"}
                   value={f.azTraza} onChange={e => ff("azTraza", e.target.value)}
                   style={inputStyle} />
-                <span style={{ fontSize: 9.5, color: T.text3, fontStyle: "italic", fontFamily: SERIF }}>
+                <span style={{ fontSize: 11.5, color: T.text3, fontStyle: "italic", fontFamily: SERIF }}>
                   Cómo caminaste en el cerro (base→techo). {sectionAz != null
                     ? <>UTM sugiere <b>{Math.round(sectionAz)}°</b>.</>
-                    : <>Cargá UTM en pestaña Ubicación para autocompletar.</>}
+                    : <>Carga UTM en pestaña Ubicación para autocompletar.</>}
                 </span>
               </label>
 
@@ -2901,7 +2967,7 @@ function ColumnaEstratigrafica() {
                     style={inputStyle} />
                 </label>
               </div>
-              <div style={{ fontSize: 9.5, color: T.text3, fontFamily: SERIF,
+              <div style={{ fontSize: 11.5, color: T.text3, fontFamily: SERIF,
                 fontStyle: "italic", marginTop: -4 }}>
                 dh = distancia horizontal de la traza · Δh = desnivel topográfico (siempre positivo).
               </div>
@@ -2913,9 +2979,9 @@ function ColumnaEstratigrafica() {
                     ["pos", "+ Δh·cos δ", "Pendiente cae en sentido CONTRARIO al manteo"]].map(([v, l, d]) => (
                     <button key={v} type="button" onClick={() => ff("signChoice", v)}
                       style={{ ...tgStyle(f.signChoice === v), padding: "7px 8px",
-                        fontSize: 10, textAlign: "left", lineHeight: 1.35 }}>
+                        fontSize: 12, textAlign: "left", lineHeight: 1.35 }}>
                       <div style={{ fontFamily: MONO }}>{l}</div>
-                      <div style={{ fontSize: 9, color: T.text3, fontFamily: SERIF, fontStyle: "italic", marginTop: 1 }}>{d}</div>
+                      <div style={{ fontSize: 11, color: T.text3, fontFamily: SERIF, fontStyle: "italic", marginTop: 1 }}>{d}</div>
                     </button>
                   ))}
                 </div>
@@ -2932,17 +2998,17 @@ function ColumnaEstratigrafica() {
                   <div style={{ padding: "10px 12px",
                     background: (g && g.espesor < 0) ? "#F8D8CC" : "#E3EEDD",
                     border: `1px solid ${(g && g.espesor < 0) ? T.danger : T.green}`,
-                    borderRadius: 4, fontSize: 12, fontFamily: MONO, color: T.text }}>
+                    borderRadius: 4, fontSize: 13, fontFamily: MONO, color: T.text }}>
                     <div>Espesor real ≈ <b style={{ fontSize: 16 }}>{t.toFixed(2)} m</b>
-                      <span style={{ fontSize: 10, color: T.text3, marginLeft: 6 }}>
+                      <span style={{ fontSize: 12, color: T.text3, marginLeft: 6 }}>
                         ({f.thicknessMode === "manual" ? "manual" : "Badgley"})
                       </span>
                     </div>
                     {g && g.espesor < 0 && (
-                      <div style={{ color: T.danger, fontSize: 10, marginTop: 3 }}>⚠ Valor negativo ({g.espesor.toFixed(2)} m) — revisá la relación pendiente/buzamiento. No se puede agregar así.</div>
+                      <div style={{ color: T.danger, fontSize: 12, marginTop: 3 }}>⚠ Valor negativo ({g.espesor.toFixed(2)} m) — revisá la relación pendiente/buzamiento. No se puede agregar así.</div>
                     )}
                     {g && isFinite(g.espesor) && (
-                      <div style={{ fontSize: 9.5, color: T.text3, fontFamily: SERIF,
+                      <div style={{ fontSize: 11.5, color: T.text3, fontFamily: SERIF,
                         fontStyle: "italic", marginTop: 3 }}>
                         γ {g.gamma.toFixed(1)}° · manteo aparente {g.manteoAparente.toFixed(1)}°
                         · plani {g.termPlani.toFixed(2)} m · topo {g.termTopo.toFixed(2)} m
@@ -2954,10 +3020,10 @@ function ColumnaEstratigrafica() {
               return (
                 <div style={{ padding: "8px 10px", background: T.panelAlt,
                   border: `1px dashed ${T.border}`, borderRadius: 3,
-                  fontSize: 10.5, color: T.text3, fontFamily: SERIF, fontStyle: "italic" }}>
+                  fontSize: 12.5, color: T.text3, fontFamily: SERIF, fontStyle: "italic" }}>
                   {f.thicknessMode === "manual"
                     ? "Ingresá el espesor en metros arriba."
-                    : "Cargá rumbo, manteo, dh y Δh para calcular el espesor real."}
+                    : "Carga rumbo, manteo, dh y Δh para calcular el espesor real."}
                 </div>
               );
             })()}
@@ -2968,7 +3034,7 @@ function ColumnaEstratigrafica() {
           <div style={{
             padding: "10px 16px", background: T.panelAlt,
             borderBottom: `1px solid ${T.border}`,
-            fontFamily: SERIF, fontSize: 13, fontStyle: "italic",
+            fontFamily: SERIF, fontSize: 14, fontStyle: "italic",
             color: T.text, display: "flex", alignItems: "center", gap: 8,
           }}>
             <span style={{ color: editId ? T.rust : T.green, fontSize: 16 }}>
@@ -2995,13 +3061,13 @@ function ColumnaEstratigrafica() {
                     justifyContent: "space-between", gap: 8,
                     transition: "all .12s",
                   }}>
-                  <span style={{ fontFamily: MONO, fontSize: 12, color: T.text, fontWeight: 600 }}>
+                  <span style={{ fontFamily: MONO, fontSize: 13, color: T.text, fontWeight: 600 }}>
                     {hasVal
-                      ? <>📐 Espesor: {t.toFixed(2)} m <span style={{ fontWeight: 400, fontSize: 10, color: T.text3 }}>({f.thicknessMode === "manual" ? "manual" : "Badgley"})</span></>
+                      ? <>📐 Espesor: {t.toFixed(2)} m <span style={{ fontWeight: 400, fontSize: 12, color: T.text3 }}>({f.thicknessMode === "manual" ? "manual" : "Badgley"})</span></>
                       : neg ? <>⚠ Espesor negativo — revisar</>
                       : <>⚠ Sin espesor — configurar</>}
                   </span>
-                  <span style={{ fontSize: 11, color: hasVal ? T.green : T.gold, fontWeight: 600 }}>→</span>
+                  <span style={{ fontSize: 12.5, color: hasVal ? T.green : T.gold, fontWeight: 600 }}>→</span>
                 </button>
               );
             })()}
@@ -3023,7 +3089,7 @@ function ColumnaEstratigrafica() {
                 style={inputStyle} />
             </label>
             <details style={{ marginTop: -4 }}>
-              <summary style={{ fontSize: 10, color: T.indigo, cursor: "pointer",
+              <summary style={{ fontSize: 12, color: T.indigo, cursor: "pointer",
                 fontFamily: SANS, userSelect: "none" }}>🎨 Paleta Munsell</summary>
               <div style={{ display: "grid", gridTemplateColumns: "repeat(6, 1fr)",
                 gap: 3, marginTop: 5 }}>
@@ -3080,7 +3146,7 @@ function ColumnaEstratigrafica() {
                       onChange={e => ff("lithoRatio", parseFloat(e.target.value))}
                       style={{ width: "100%", accentColor: T.green }} />
                   </label>
-                  <div style={{ fontSize: 9.5, color: T.text3, fontStyle: "italic",
+                  <div style={{ fontSize: 11.5, color: T.text3, fontStyle: "italic",
                     fontFamily: SERIF, marginTop: -2 }}>
                     Se visualiza como bandas alternadas en la columna.
                   </div>
@@ -3090,33 +3156,33 @@ function ColumnaEstratigrafica() {
                       onChange={e => ff("beddingTrend", e.target.checked ? "thinning" : "")}
                       style={{ cursor: "pointer" }} />
                     <span style={{ color: f.beddingTrend === "thinning" ? T.rust : T.text2,
-                      fontStyle: "italic", fontSize: 10.5 }}>
+                      fontStyle: "italic", fontSize: 12.5 }}>
                       Estrato decreciente hacia arriba
                     </span>
                   </label>
                   <div style={{ marginTop: 6, padding: "7px 9px", background: T.card,
                     border: `1px solid ${T.cardEdge}`, borderRadius: 3 }}>
-                    <div style={{ fontSize: 9.5, color: T.text2, fontFamily: SANS,
+                    <div style={{ fontSize: 11.5, color: T.text2, fontFamily: SANS,
                       fontWeight: 600, marginBottom: 5 }}>Espesores individuales (cm)</div>
                     <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
-                      <span style={{ fontSize: 9, color: T.text3, whiteSpace: "nowrap", minWidth: 22 }}>Li₁</span>
+                      <span style={{ fontSize: 11, color: T.text3, whiteSpace: "nowrap", minWidth: 22 }}>Li₁</span>
                       <input type="number" min="0" step="0.1" placeholder="mín"
                         value={f.interpLi1MinCm} onChange={e => ff("interpLi1MinCm", e.target.value)}
-                        style={{ ...inputStyle, flex: 1, padding: "4px 6px", fontSize: 10.5 }} />
-                      <span style={{ fontSize: 9, color: T.text3 }}>–</span>
+                        style={{ ...inputStyle, flex: 1, padding: "4px 6px", fontSize: 12.5 }} />
+                      <span style={{ fontSize: 11, color: T.text3 }}>–</span>
                       <input type="number" min="0" step="0.1" placeholder="máx"
                         value={f.interpLi1MaxCm} onChange={e => ff("interpLi1MaxCm", e.target.value)}
-                        style={{ ...inputStyle, flex: 1, padding: "4px 6px", fontSize: 10.5 }} />
+                        style={{ ...inputStyle, flex: 1, padding: "4px 6px", fontSize: 12.5 }} />
                     </div>
                     <div style={{ display: "flex", gap: 6, alignItems: "center", marginTop: 4 }}>
-                      <span style={{ fontSize: 9, color: T.text3, whiteSpace: "nowrap", minWidth: 22 }}>Li₂</span>
+                      <span style={{ fontSize: 11, color: T.text3, whiteSpace: "nowrap", minWidth: 22 }}>Li₂</span>
                       <input type="number" min="0" step="0.1" placeholder="mín"
                         value={f.interpLi2MinCm} onChange={e => ff("interpLi2MinCm", e.target.value)}
-                        style={{ ...inputStyle, flex: 1, padding: "4px 6px", fontSize: 10.5 }} />
-                      <span style={{ fontSize: 9, color: T.text3 }}>–</span>
+                        style={{ ...inputStyle, flex: 1, padding: "4px 6px", fontSize: 12.5 }} />
+                      <span style={{ fontSize: 11, color: T.text3 }}>–</span>
                       <input type="number" min="0" step="0.1" placeholder="máx"
                         value={f.interpLi2MaxCm} onChange={e => ff("interpLi2MaxCm", e.target.value)}
-                        style={{ ...inputStyle, flex: 1, padding: "4px 6px", fontSize: 10.5 }} />
+                        style={{ ...inputStyle, flex: 1, padding: "4px 6px", fontSize: 12.5 }} />
                     </div>
                   </div>
                 </div>
@@ -3141,7 +3207,7 @@ function ColumnaEstratigrafica() {
             <div style={lblStyle}>
               <span>Estructuras — símbolos
                 {(f.structSymbols || []).length > 0 && (
-                  <span style={{ marginLeft: 6, color: T.green, fontSize: 10, fontWeight: 700 }}>
+                  <span style={{ marginLeft: 6, color: T.green, fontSize: 12, fontWeight: 700 }}>
                     {(f.structSymbols || []).length} sel.
                   </span>
                 )}
@@ -3161,16 +3227,16 @@ function ColumnaEstratigrafica() {
                           width: "100%", padding: "5px 8px", background: T.panelAlt,
                           border: "none", borderBottom: `1px solid ${T.border}`,
                           cursor: "pointer", textAlign: "left", minHeight: 34 }}>
-                        <span style={{ fontSize: 9, fontWeight: 700, color: T.text3,
+                        <span style={{ fontSize: 11, fontWeight: 700, color: T.text3,
                           letterSpacing: "0.04em", textTransform: "uppercase" }}>{g}</span>
                         <span style={{ display: "flex", alignItems: "center", gap: 4 }}>
                           {activeInGroup > 0 && (
-                            <span style={{ fontSize: 9, fontWeight: 700, color: T.green,
+                            <span style={{ fontSize: 11, fontWeight: 700, color: T.green,
                               background: "#D6EDD5", borderRadius: 8, padding: "1px 5px" }}>
                               {activeInGroup}
                             </span>
                           )}
-                          <span style={{ fontSize: 10, color: T.text3 }}>{isOpen ? "▲" : "▼"}</span>
+                          <span style={{ fontSize: 12, color: T.text3 }}>{isOpen ? "▲" : "▼"}</span>
                         </span>
                       </button>
                       {isOpen && groupItems.map(s => {
@@ -3185,7 +3251,7 @@ function ColumnaEstratigrafica() {
                               onChange={() => toggleStruct(s[0])}
                               style={{ cursor: "pointer", accentColor: T.green, width: 16, height: 16 }} />
                             <StructIcon id={s[0]} size={18} />
-                            <span style={{ fontSize: 11, color: on ? T.green : T.text,
+                            <span style={{ fontSize: 12.5, color: on ? T.green : T.text,
                               fontWeight: on ? 600 : 400, flex: 1 }}>{s[1]}</span>
                           </label>
                         );
@@ -3211,7 +3277,7 @@ function ColumnaEstratigrafica() {
             <div style={lblStyle}>
               <span>Índice de bioturbación (BI)
                 {f.bioturbIndex != null && (
-                  <span style={{ marginLeft: 6, color: T.indigo, fontSize: 10, fontWeight: 700 }}>
+                  <span style={{ marginLeft: 6, color: T.indigo, fontSize: 12, fontWeight: 700 }}>
                     BI = {f.bioturbIndex}
                   </span>
                 )}
@@ -3223,7 +3289,7 @@ function ColumnaEstratigrafica() {
                   return (
                     <button key={lbl} type="button"
                       onPointerDown={e => { e.preventDefault(); ff("bioturbIndex", v); }}
-                      style={{ flex: 1, padding: "5px 2px", fontSize: 11, fontFamily: MONO,
+                      style={{ flex: 1, padding: "5px 2px", fontSize: 12.5, fontFamily: MONO,
                         border: `1px solid ${on ? T.indigo : T.border}`,
                         borderRadius: 3, cursor: "pointer", minHeight: 30,
                         background: on ? "#DDEAF5" : T.inputBg,
@@ -3233,7 +3299,7 @@ function ColumnaEstratigrafica() {
                   );
                 })}
               </div>
-              <span style={{ fontSize: 9, color: T.text3, marginTop: 2 }}>
+              <span style={{ fontSize: 11, color: T.text3, marginTop: 2 }}>
                 0 sin bioturb. · 3 ~50% · 6 completa (Droser &amp; Bottjer 1986)
               </span>
             </div>
@@ -3241,7 +3307,7 @@ function ColumnaEstratigrafica() {
             <div style={lblStyle}>
               <span>Trazas fósiles / Icnofácies
                 {(f.traceIchnos || []).length > 0 && (
-                  <span style={{ marginLeft: 6, color: T.indigo, fontSize: 10, fontWeight: 700 }}>
+                  <span style={{ marginLeft: 6, color: T.indigo, fontSize: 12, fontWeight: 700 }}>
                     {(f.traceIchnos || []).length} sel.
                   </span>
                 )}
@@ -3260,18 +3326,18 @@ function ColumnaEstratigrafica() {
                           width: "100%", padding: "5px 8px", background: T.panelAlt,
                           border: "none", borderBottom: `1px solid ${T.border}`,
                           cursor: "pointer", textAlign: "left", minHeight: 34 }}>
-                        <span style={{ fontSize: 9, fontWeight: 700, color: T.indigo,
+                        <span style={{ fontSize: 11, fontWeight: 700, color: T.indigo,
                           letterSpacing: "0.04em", textTransform: "uppercase" }}>
                           Icnofacies {g}
                         </span>
                         <span style={{ display: "flex", alignItems: "center", gap: 4 }}>
                           {activeInGroup > 0 && (
-                            <span style={{ fontSize: 9, fontWeight: 700, color: T.indigo,
+                            <span style={{ fontSize: 11, fontWeight: 700, color: T.indigo,
                               background: "#DDEAF5", borderRadius: 8, padding: "1px 5px" }}>
                               {activeInGroup}
                             </span>
                           )}
-                          <span style={{ fontSize: 10, color: T.text3 }}>{isOpen ? "▲" : "▼"}</span>
+                          <span style={{ fontSize: 12, color: T.text3 }}>{isOpen ? "▲" : "▼"}</span>
                         </span>
                       </button>
                       {isOpen && groupItems.map(t => {
@@ -3286,7 +3352,7 @@ function ColumnaEstratigrafica() {
                               onChange={() => toggleIchno(t[0])}
                               style={{ cursor: "pointer", accentColor: T.indigo, width: 16, height: 16 }} />
                             <IchnoIcon id={t[0]} size={18} />
-                            <span style={{ fontSize: 11, color: on ? T.indigo : T.text,
+                            <span style={{ fontSize: 12.5, color: on ? T.indigo : T.text,
                               fontWeight: on ? 600 : 400, flex: 1 }}>{t[1]}</span>
                           </label>
                         );
@@ -3348,12 +3414,12 @@ function ColumnaEstratigrafica() {
                   onClick={() => setPhotoModal({ photo: f.photo, label: "Vista previa" })}/>
                 <div style={{ display: "flex", gap: 5, marginTop: 6, padding: "0 2px" }}>
                   <button onClick={() => photoInputRef.current?.click()}
-                    style={{ ...btnBase, flex: 1, fontSize: 10, padding: "4px 8px",
+                    style={{ ...btnBase, flex: 1, fontSize: 12, padding: "4px 8px",
                              background: T.gold, color: T.hdrBg, border: `1px solid ${T.gold}` }}>
                     REEMPLAZAR
                   </button>
                   <button onClick={() => ff("photo", null)}
-                    style={{ ...btnBase, fontSize: 10, padding: "4px 8px",
+                    style={{ ...btnBase, fontSize: 12, padding: "4px 8px",
                              background: T.card, color: T.danger, border: `1px solid ${T.danger}` }}>✕</button>
                 </div>
               </div>
@@ -3382,7 +3448,7 @@ function ColumnaEstratigrafica() {
                 const setType  = t => ff(key, t ? { type: t, cm: val.cm || Math.max(1, Math.round(maxCm * 0.15)), notes: val.notes || "" } : null);
                 return (
                   <div key={pos} style={{ display: "flex", gap: 5, alignItems: "center", marginBottom: 5, flexWrap: "wrap" }}>
-                    <span style={{ fontSize: 10, color: T.text3, minWidth: 36 }}>{label}</span>
+                    <span style={{ fontSize: 12, color: T.text3, minWidth: 36 }}>{label}</span>
                     <select value={val.type || ""} onChange={e => setType(e.target.value || null)}
                       style={{ ...inputStyle, flex: 1, minWidth: 120, padding: "3px 5px" }}>
                       <option value="">— sin modificador —</option>
@@ -3392,7 +3458,7 @@ function ColumnaEstratigrafica() {
                       <input type="number" min="1" max={maxCm || 1} value={val.cm || ""}
                         onChange={e => setField("cm", Math.min(Math.max(1, parseInt(e.target.value) || 1), maxCm || 1))}
                         style={{ ...inputStyle, width: 56 }} placeholder="cm" title={`máx ${maxCm} cm`} />
-                      <span style={{ fontSize: 9, color: T.text3 }}>cm</span>
+                      <span style={{ fontSize: 11, color: T.text3 }}>cm</span>
                       <input type="text" value={val.notes || ""} maxLength={120}
                         onChange={e => setField("notes", e.target.value)}
                         style={{ ...inputStyle, flex: 2, minWidth: 80 }} placeholder="notas…" />
@@ -3404,14 +3470,14 @@ function ColumnaEstratigrafica() {
                 <div style={{ marginTop: 8, border: `1px solid ${T.border}`, borderRadius: 4 }}>
                   <button type="button" onClick={() => setModOpen(o => !o)} style={{
                     width: "100%", background: T.panel, border: "none", textAlign: "left",
-                    padding: "5px 10px", cursor: "pointer", fontSize: 10.5,
+                    padding: "5px 10px", cursor: "pointer", fontSize: 12.5,
                     color: T.text2, fontFamily: SANS, display: "flex", justifyContent: "space-between" }}>
                     <span>⚗ Modificadores de zona{hasMod ? " ●" : ""}</span>
                     <span>{modOpen ? "▲" : "▼"}</span>
                   </button>
                   {modOpen && (
                     <div style={{ padding: "8px 10px" }}>
-                      {maxCm < 1 && <div style={{ fontSize: 9.5, color: T.text3, marginBottom: 6 }}>
+                      {maxCm < 1 && <div style={{ fontSize: 11.5, color: T.text3, marginBottom: 6 }}>
                         Ingresá el espesor de la unidad primero.</div>}
                       {modRow("techo", "Techo")}
                       {modRow("muro",  "Base")}
@@ -3440,14 +3506,14 @@ function ColumnaEstratigrafica() {
             <div style={{ borderTop: `1px solid ${T.border}`, background: T.panel }}>
               <div style={{
                 padding: "7px 16px", background: T.hdrBg, color: T.hdrFg,
-                fontSize: 10.5, fontFamily: MONO, letterSpacing: ".09em",
+                fontSize: 12.5, fontFamily: MONO, letterSpacing: ".09em",
                 fontWeight: 500, display: "flex", justifyContent: "space-between",
                 alignItems: "center" }}>
-                <span>{units.length} CAPAS · {totalH.toFixed(2)} m</span>
+                <span>{units.length} capas · {totalH.toFixed(2)} m</span>
                 <button onClick={doClear} style={{
-                  ...btnBase, fontSize: 9, padding: "1px 6px",
+                  ...btnBase, fontSize: 11, padding: "1px 6px",
                   background: "transparent", color: T.gold,
-                  border: `1px solid ${T.gold}`, opacity: .85 }}>VACIAR</button>
+                  border: `1px solid ${T.gold}`, opacity: .85 }}>Vaciar</button>
               </div>
               {units.map((u, i) => {
                 const bot = cumH[i].toFixed(1);
@@ -3468,9 +3534,9 @@ function ColumnaEstratigrafica() {
                     <div style={{ flex: 1, minWidth: 0 }}>
                       <div style={{ display: "flex", justifyContent: "space-between",
                                     alignItems: "baseline", marginBottom: 3 }}>
-                        <span style={{ fontSize: 11.5, fontWeight: 600, color: T.text,
+                        <span style={{ fontSize: 13, fontWeight: 600, color: T.text,
                                        fontFamily: MONO }}>{bot}–{top} m</span>
-                        <span style={{ fontSize: 9.5, color: T.text3, maxWidth: 118,
+                        <span style={{ fontSize: 11.5, color: T.text3, maxWidth: 118,
                                        overflow: "hidden", textOverflow: "ellipsis",
                                        whiteSpace: "nowrap", fontStyle: "italic" }}>
                           {u.lithoId2 && u.lithoId2 !== u.lithoId
@@ -3517,7 +3583,7 @@ function ColumnaEstratigrafica() {
               <div style={{ fontSize: 40, color: T.borderDk }}>⊞</div>
               <div style={{ fontFamily: SERIF, fontStyle: "italic",
                             fontSize: 17, color: T.text }}>Listo para comenzar</div>
-              <div style={{ fontSize: 12, lineHeight: 1.7 }}>
+              <div style={{ fontSize: 13, lineHeight: 1.7 }}>
                 {isNarrow
                   ? <>Ingrese unidades en el panel de la izquierda<br/>de <i>base → techo</i> para construir la columna.</>
                   : <>Ingrese unidades en el panel izquierdo de <i>base → techo</i>,<br/>
@@ -3525,7 +3591,7 @@ function ColumnaEstratigrafica() {
               </div>
               {!isNarrow && (
                 <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
-                  <button onClick={downloadTemplate} style={btnBase}>⬇ Descargar template</button>
+                  <button onClick={downloadTemplate} style={btnBase}>⬇ Descargar plantilla</button>
                   <button onClick={() => csvInputRef.current?.click()} style={btnPrimary}>⬆ Cargar CSV</button>
                 </div>
               )}
@@ -3534,11 +3600,11 @@ function ColumnaEstratigrafica() {
             <>
             <div style={{ display: "flex", alignItems: "center", gap: 8,
               margin: "0 auto 10px", flexWrap: "wrap",
-              fontFamily: SANS, fontSize: 11.5, color: T.text2 }}>
+              fontFamily: SANS, fontSize: 13, color: T.text2 }}>
               <span style={{ fontFamily: SERIF, fontStyle: "italic", color: T.text }}>
                 Escala vertical:</span>
               <select value={scaleMode} onChange={e => setScaleMode(e.target.value)}
-                style={{ fontFamily: MONO, fontSize: 11, padding: "4px 8px",
+                style={{ fontFamily: SANS, fontSize: 12.5, padding: "4px 8px",
                   border: `1px solid ${T.inputBd}`, background: T.inputBg,
                   color: T.text, borderRadius: 3 }}>
                 <option value="auto">Auto · ajustar a 1 página (Carta)</option>
@@ -3548,12 +3614,12 @@ function ColumnaEstratigrafica() {
                 <option value="10">10 px/m</option>
                 <option value="5">5 px/m · compacto</option>
               </select>
-              <span style={{ fontFamily: MONO, fontSize: 10.5, color: T.text3 }}>
-                {SPX.toFixed(1)} px/m · alto ≈ {Math.round(MT + totalH * SPX + legH)} px</span>
+              <span style={{ fontFamily: SANS, fontSize: 12.5, color: T.text3 }}>
+                {SPX.toFixed(1)} px/m </span>
               <span style={{ fontFamily: SERIF, fontStyle: "italic", color: T.text,
                 marginLeft: 6 }}>Borde:</span>
               <select value={edgeStyle} onChange={e => setEdgeStyle(e.target.value)}
-                style={{ fontFamily: MONO, fontSize: 11, padding: "4px 8px",
+                style={{ fontFamily: SANS, fontSize: 12.5, padding: "4px 8px",
                   border: `1px solid ${T.inputBd}`, background: T.inputBg,
                   color: T.text, borderRadius: 3 }}>
                 <option value="straight">Recto</option>
@@ -3565,480 +3631,225 @@ function ColumnaEstratigrafica() {
               borderRadius: 4,
               boxShadow: "0 4px 18px rgba(58,40,24,.16), inset 0 1px 0 rgba(255,255,255,.5)",
               padding: "8px 12px 14px", margin: "0 auto" }}>
-              <svg id="colsvg" width={svgW} height={svgH} xmlns="http://www.w3.org/2000/svg"
+              <svg id="colsvg" className={scaleMode === "auto" ? "una-pagina" : undefined}
+                width={svgW} height={svgH} viewBox={`${P.x0} 0 ${svgW} ${svgH}`} xmlns="http://www.w3.org/2000/svg"
                 style={{ display: "block", fontFamily: SANS }}>
                 <SvgDefs totalH={totalH} spx={SPX} />
+                <defs>
+                  {[["ageclip", P.edad, AGW], ["fmclip", P.fm, FMW], ["sampclip", P.muestras, SAW],
+                    ["colclip2", P.estr, STW], ["biclip", P.bi, BTW], ["ichnoclip", P.icno, ITW]]
+                    .filter(q => q[1] != null).map(([id, x, w]) => (
+                      <clipPath key={id} id={id}><rect x={x} y={MT} width={w} height={altoCol} /></clipPath>))}
+                </defs>
 
-                <text x={svgW / 2} y={26} textAnchor="middle" style={{
-                  fontSize: 17, fontFamily: SERIF, fontStyle: "italic",
-                  fill: T.text, fontWeight: 600 }}>
+                <text x={P.x0 + svgW / 2} y={28} textAnchor="middle" style={{
+                  fontSize: 20, fontFamily: SERIF, fontStyle: "italic", fill: T.text, fontWeight: 600 }}>
                   {meta.locality || meta.project || "Columna Litoestratigráfica"}</text>
-                <line x1={svgW * 0.35} y1={32} x2={svgW * 0.65} y2={32}
-                  stroke={T.gold} strokeWidth="1" />
-                <text x={svgW / 2} y={48} textAnchor="middle" style={{
-                  fontSize: 10, fontFamily: MONO, fill: T.text2, letterSpacing: ".06em" }}>
-                  ESPESOR {totalH.toFixed(2)} m · {units.length} UNIDADES · ESC. 1 m = {SPX.toFixed(1)} px{metaUtm ? " · " + metaUtm : ""}</text>
+                <text x={P.x0 + svgW / 2} y={47} textAnchor="middle" style={{ fontSize: 11.5, fill: T.text2 }}>
+                  Espesor {totalH.toFixed(2)} m · {units.length} {units.length === 1 ? "unidad" : "unidades"}{metaUtm ? " · " + metaUtm : ""}</text>
 
-                {/* Escala granulométrica de Wentworth (rotulada) */}
-                <line x1={CX} y1={MT - 6} x2={CX + CW} y2={MT - 6}
-                  stroke={T.border} strokeWidth="0.7" />
-                <line x1={CX} y1={MT - 9} x2={CX} y2={MT - 4} stroke={T.border} strokeWidth="0.6" />
+                {/* Escala granulométrica de Wentworth: rótulos verticales, uno por clase */}
+                <text x={CX + CW / 2} y={MT - 86} textAnchor="middle" style={cabecera}>Granulometría</text>
+                <text x={CX + CW * 0.505} y={MT - 72} textAnchor="middle" style={{ fontSize: 10, fill: T.text2 }}>arena</text>
+                <path d={`M${CX + CW * 0.22 + 2},${MT - 63} v-4 H${CX + CW * 0.79 - 2} v4`}
+                  fill="none" stroke={T.text3} strokeWidth="0.7" />
                 {(() => {
-                  const clastic = GRAIN.filter(g => g[0] !== "coherent");
                   let prev = 0;
-                  return clastic.map(g => {
-                    const r = g[2], xr = CX + r * CW, xm = CX + ((prev + r) / 2) * CW;
-                    prev = r;
+                  return GRAIN.filter(g => g[0] !== "coherent").map(g => {
+                    const xr = CX + g[2] * CW, xm = CX + (prev + g[2]) / 2 * CW;
+                    prev = g[2];
                     return (
                       <g key={g[0]}>
-                        <line x1={xr} y1={MT - 9} x2={xr} y2={MT - 4}
-                          stroke={T.border} strokeWidth="0.6" />
-                        <text x={xm} y={MT - 10} textAnchor="middle" style={{
-                          fontSize: 6.2, fontFamily: MONO, fill: T.text3 }}>{GRAIN_ABBR[g[0]]}</text>
+                        <line x1={xr} y1={MT - 5} x2={xr} y2={MT} stroke={T.text3} strokeWidth="0.7" />
+                        <text transform={`translate(${xm + 3.4},${MT - 5}) rotate(-90)`}
+                          style={{ fontSize: 10, fill: T.text2 }}>{GRAIN_EJE[g[0]]}</text>
                       </g>
                     );
                   });
                 })()}
-                <text x={CX} y={MT - 19} style={{ fontSize: 7.5, fontFamily: MONO,
-                  fill: T.text3, fontStyle: "italic" }}>granulometría (Wentworth) →</text>
 
-                {/* Encabezados de columnas izquierdas */}
-                <text x={AGX + AGW / 2} y={MT - 9} textAnchor="middle" style={{
-                  fontSize: 8, fontFamily: MONO, fill: T.text3, fontStyle: "italic" }}>Edad</text>
-                <text x={FMX + FMW / 2} y={MT - 9} textAnchor="middle" style={{
-                  fontSize: 8, fontFamily: MONO, fill: T.text3, fontStyle: "italic" }}>Formación</text>
-                <text x={AX} y={MT - 9} textAnchor="end" style={{
-                  fontSize: 8, fontFamily: MONO, fill: T.text3, fontStyle: "italic" }}>m</text>
+                {/* Encabezados: todos en la misma línea y con el mismo estilo */}
+                {[[P.edad, AGW, "Edad"], [P.fm, FMW, "Fm."], [P.muestras, SAW, "Muestras"],
+                  [P.estr, STW, "Estruct."], [P.bi, BTW, "BI"], [P.icno, ITW, "Icnof."]]
+                  .filter(q => q[0] != null).map(([x, w, t]) => (
+                    <g key={t}>
+                      <text x={x + w / 2} y={MT - 8} textAnchor="middle" style={cabecera}>{t}</text>
+                      <rect x={x} y={MT} width={w} height={altoCol} fill="#FFFCF2" stroke={T.text3} strokeWidth="0.8" />
+                    </g>))}
+                <text x={P.eje - 13} y={MT - 8} textAnchor="end" style={cabecera}>m</text>
 
-                {/* Fondos de columnas crono/litoestratigráficas */}
-                <rect x={AGX} y={MT} width={AGW} height={totalH * SPX}
-                  fill="#F7F0DD" stroke={T.ink} strokeWidth="0.9" />
-                <rect x={FMX} y={MT} width={FMW} height={totalH * SPX}
-                  fill="#FBF6E6" stroke={T.ink} strokeWidth="0.9" />
-
-                {/* Bandas de Edad (cronoestratigrafía) */}
-                <g clipPath="url(#ageclip)">
-                  {bandsOf(units, cumH, "age").map((b, i) => {
-                    const y1 = yOf(b.top), y2 = yOf(b.bot), bh = y2 - y1;
-                    return (
-                      <g key={`ag${i}`}>
-                        {i > 0 && <line x1={AGX} y1={y2} x2={AGX + AGW} y2={y2}
-                          stroke={T.ink} strokeWidth="0.7" />}
-                        {b.val && bh >= 20 && (
-                          <text x={AGX + AGW / 2} y={(y1 + y2) / 2} textAnchor="middle"
-                            transform={`rotate(-90,${AGX + AGW / 2},${(y1 + y2) / 2})`}
-                            style={{ fontSize: 8.5, fontFamily: SERIF, fill: T.text }}>{b.val}</text>
-                        )}
-                      </g>
-                    );
-                  })}
-                </g>
-
-                {/* Bandas de Formación / Miembro (litoestratigrafía) */}
-                <g clipPath="url(#fmclip)">
-                  {bandsOf(units, cumH, "formation").map((b, i) => {
-                    const y1 = yOf(b.top), y2 = yOf(b.bot), bh = y2 - y1;
-                    return (
-                      <g key={`fm${i}`}>
-                        {i > 0 && <line x1={FMX} y1={y2} x2={FMX + FMW} y2={y2}
-                          stroke={T.ink} strokeWidth="0.7" />}
-                        {b.val && bh >= 20 && (
-                          <text x={FMX + FMW / 2} y={(y1 + y2) / 2} textAnchor="middle"
-                            transform={`rotate(-90,${FMX + FMW / 2},${(y1 + y2) / 2})`}
-                            style={{ fontSize: 8.5, fontFamily: SERIF, fontStyle: "italic",
-                              fill: T.text }}>{b.val}</text>
-                        )}
-                      </g>
-                    );
-                  })}
-                </g>
+                {/* Bandas de Edad y Formación: el texto se achica solo si no cabe */}
+                {[["age", P.edad, AGW, "ageclip"], ["formation", P.fm, FMW, "fmclip"]]
+                  .filter(q => q[1] != null).map(([campo, x, w, clip]) => (
+                  <g key={campo} clipPath={`url(#${clip})`}>
+                    {bandsOf(units, cumH, campo).map((b, i) => {
+                      const y1 = yOf(b.top), y2 = yOf(b.bot), xm = x + w / 2, ym = (y1 + y2) / 2;
+                      const fs = Math.min(12, (y2 - y1 - 6) / (b.val.length * 0.5));
+                      return (
+                        <g key={i}>
+                          {i > 0 && <line x1={x} y1={y2} x2={x + w} y2={y2} stroke={T.ink} strokeWidth="0.9" />}
+                          {b.val && fs >= 7.5 && (
+                            <text x={xm} y={ym + fs * 0.33} textAnchor="middle" transform={`rotate(-90,${xm},${ym})`}
+                              style={{ fontSize: fs, fontFamily: SERIF, fill: T.text }}>{b.val}</text>
+                          )}
+                        </g>
+                      );
+                    })}
+                  </g>))}
 
                 {/* Eje de metros */}
-                <line x1={AX} y1={MT} x2={AX} y2={MT + totalH * SPX}
-                  stroke={T.ink} strokeWidth="1" />
+                <line x1={P.eje} y1={MT} x2={P.eje} y2={MT + altoCol} stroke={T.ink} strokeWidth="1" />
                 {ticks.map(d => {
-                  const y = yOf(d);
-                  const isInt = Math.abs(d - Math.round(d)) < 0.001;
+                  const y = yOf(d), isInt = Math.abs(d - Math.round(d)) < 0.001;
                   return (
                     <g key={d}>
-                      <line x1={isInt ? AX - 10 : AX - 6} y1={y} x2={AX} y2={y}
+                      <line x1={P.eje - (isInt ? 9 : 5)} y1={y} x2={P.eje} y2={y}
                         stroke={T.ink} strokeWidth={isInt ? 1 : 0.6} />
                       {isInt && (
-                        <text x={AX - 13} y={y + 4} textAnchor="end" style={{
-                          fontSize: 10, fontFamily: MONO, fill: T.text, fontWeight: 500 }}>
-                          {Math.round(d)}</text>
+                        <text x={P.eje - 12} y={y + 4} textAnchor="end" style={{
+                          fontSize: 11, fill: T.text, fontVariantNumeric: "tabular-nums" }}>{Math.round(d)}</text>
                       )}
                     </g>
                   );
                 })}
 
-                <rect x={CX + 3} y={MT + 3} width={CW} height={totalH * SPX}
-                  fill="rgba(58,40,24,.08)" />
-
-                {/* Pista de muestras */}
-                <text x={SX + SAW / 2} y={MT - 16} textAnchor="middle" style={{
-                  fontSize: 9, fontFamily: MONO, fill: T.text3, fontStyle: "italic" }}>muestras</text>
-                <rect x={SX} y={MT} width={SAW} height={totalH * SPX}
-                  fill="#FBF6E6" stroke={T.border} strokeWidth="0.8" />
-                <g clipPath="url(#sampclip)">
-                  {samples.map(s => {
-                    const h = parseFloat(s.height);
-                    if (!isFinite(h) || h < 0 || h > totalH) return null;
-                    const y = yOf(h);
-                    const col = findST(s.type)[2];
-                    return (
-                      <g key={s.id}>
-                        <line x1={SX + 2} y1={y} x2={SX + SAW} y2={y} stroke={col} strokeWidth="0.9" />
-                        <circle cx={SX + SAW - 5} cy={y} r="3.2" fill={col}
-                          stroke="#FCF7E8" strokeWidth="0.7" />
-                        <text x={SX + 3} y={y - 2.5} style={{ fontSize: 8,
-                          fontFamily: MONO, fill: T.text }}>{s.code}</text>
-                      </g>
-                    );
-                  })}
-                </g>
-
-                {/* Pista de estructuras sedimentarias */}
-                <text x={STX + STW / 2} y={MT - 16} textAnchor="middle" style={{
-                  fontSize: 9, fontFamily: MONO, fill: T.text3, fontStyle: "italic" }}>estruct.</text>
-                <rect x={STX} y={MT} width={STW} height={totalH * SPX}
-                  fill="#FBF6E6" stroke={T.border} strokeWidth="0.8" />
-
-                {/* Pista de índice de bioturbación */}
-                <text x={BTX + BTW / 2} y={MT - 16} textAnchor="middle" style={{
-                  fontSize: 8, fontFamily: MONO, fill: T.indigo, fontStyle: "italic" }}>BI</text>
-                <rect x={BTX} y={MT} width={BTW} height={totalH * SPX}
-                  fill="#F4F8FC" stroke={T.border} strokeWidth="0.8" />
-
-                {/* Pista de icnofósiles */}
-                <text x={ITX + ITW / 2} y={MT - 16} textAnchor="middle" style={{
-                  fontSize: 8, fontFamily: MONO, fill: T.indigo, fontStyle: "italic" }}>icno</text>
-                <rect x={ITX} y={MT} width={ITW} height={totalH * SPX}
-                  fill="#F4F8FC" stroke={T.border} strokeWidth="0.8" />
+                {/* Muestras: el punto va a su altura; los códigos se separan si se pisan */}
+                {P.muestras != null && (
+                  <g clipPath="url(#sampclip)">
+                    {(() => {
+                      let prev = -Infinity;
+                      return samples.map(s => ({ s, h: parseFloat(s.height) }))
+                        .filter(q => isFinite(q.h) && q.h >= 0 && q.h <= totalH).sort((a, b) => b.h - a.h)
+                        .map(({ s, h }) => {
+                          const y = yOf(h), col = findST(s.type)[2], cod = String(s.code || "");
+                          const ty = prev = Math.max(y + 3.5, prev + 11, MT + 9);
+                          return (
+                            <g key={s.id}>
+                              <line x1={P.muestras + SAW - 12} y1={ty - 3.5} x2={P.muestras + SAW - 5} y2={y}
+                                stroke={col} strokeWidth="0.8" />
+                              <circle cx={P.muestras + SAW - 5} cy={y} r="3.4" fill={col} stroke="#FFFCF2" strokeWidth="0.7" />
+                              <text x={P.muestras + 3} y={ty} style={{ fill: T.text,
+                                fontSize: Math.min(10.5, 40 / Math.max(1, cod.length * 0.56)) }}>{cod}</text>
+                            </g>
+                          );
+                        });
+                    })()}
+                  </g>)}
 
                 <ColumnaLitologica units={units} spx={SPX} edgeStyle={edgeStyle} />
 
-                {units.map((u, i) => {
-                  const topY = yOf(cumH[i] + u.thickness);
-                  const hpx  = u.thickness * SPX;
-                  if (hpx < 16) return null;
-                  const dark = ["coal","basalt","pillow_lava","autobreccia",
-                                "gabbro","amphibolite","slate"].includes(u.lithoId);
-                  return (
-                    <text key={`th${u.id}`} x={CX + 4} y={topY + hpx - 5} style={{
-                      fontSize: 9.5, fontFamily: MONO,
-                      fill: dark ? "#bbb" : "rgba(0,0,0,0.55)", fontWeight: 500 }}>
-                      {u.thickness.toFixed(2)}m</text>
-                  );
-                })}
+                {/* Símbolos de estructuras. Gradación = triángulo de la altura del estrato;
+                    si hay otros símbolos en la misma unidad, se reparten el ancho para no taparse. */}
+                {P.estr != null && (
+                  <g clipPath="url(#colclip2)">
+                    {units.map((u, i) => {
+                      const syms = (u.structSymbols || []).filter(findS);
+                      if (!syms.length) return null;
+                      const topY = yOf(cumH[i] + u.thickness), hpx = u.thickness * SPX, gs = 22;
+                      const grad = ["graded_normal", "graded_reverse"].filter(g => syms.includes(g));
+                      const others = syms.filter(s => !grad.includes(s));
+                      const shown = others.slice(0, Math.max(1, Math.floor(hpx / gs)));
+                      const y0 = topY + hpx / 2 - (shown.length - 1) * gs / 2;
+                      const x1 = P.estr + 3, x2 = P.estr + (shown.length ? 19 : STW - 3), xm = (x1 + x2) / 2;
+                      const cx = shown.length && grad.length ? P.estr + STW - 13 : P.estr + STW / 2;
+                      const yt = topY + 1.5, yb = topY + hpx - 1.5;
+                      return (
+                        <g key={`${u.id}str`}>
+                          {grad.map(g => (
+                            <path key={g} fill="rgba(110,70,20,0.26)" stroke={T.ink} strokeWidth="0.8" strokeLinejoin="round"
+                              d={g === "graded_normal" ? `M${x1},${yb} L${x2},${yb} L${xm},${yt} Z`
+                                : `M${xm},${yb} L${x1},${yt} L${x2},${yt} Z`} />))}
+                          {shown.map((sid, j) => (
+                            <g key={j} transform={`translate(${cx},${y0 + j * gs}) scale(${grad.length ? 0.85 : 1})`}>
+                              {glyphEls(sid, `${u.id}_${j}`)}
+                            </g>
+                          ))}
+                        </g>
+                      );
+                    })}
+                  </g>)}
 
-                {/* Símbolos de estructuras en la pista */}
-                <g clipPath="url(#colclip2)">
-                  {units.map((u, i) => {
-                    const syms = (u.structSymbols || []).filter(findS);
-                    if (!syms.length) return null;
-                    const topY = yOf(cumH[i] + u.thickness);
-                    const hpx  = u.thickness * SPX;
-                    const midY = topY + hpx / 2;
-                    const gs   = 20;
-                    const cx   = STX + STW / 2;
-                    // Gradación normal/inversa → triángulo de altura completa del estrato
-                    const hasGN = syms.includes("graded_normal");
-                    const hasGR = syms.includes("graded_reverse");
-                    const others = syms.filter(s => s !== "graded_normal" && s !== "graded_reverse");
-                    const maxN = Math.max(1, Math.floor(hpx / gs));
-                    const shown = others.slice(0, maxN);
-                    const y0 = midY - (shown.length - 1) * gs / 2;
-                    const tx1 = STX + 3, tx2 = STX + STW - 3, tcx = STX + STW / 2;
-                    return (
-                      <g key={`${u.id}str`}>
-                        {hasGN && (
-                          // Normal: base ancha abajo, vértice arriba
-                          <path d={`M${tx1},${topY+hpx} L${tx2},${topY+hpx} L${tcx},${topY} Z`}
-                            fill="rgba(110,70,20,0.28)" stroke={T.ink} strokeWidth="0.7" />
-                        )}
-                        {hasGR && (
-                          // Inversa: base ancha arriba, vértice abajo
-                          <path d={`M${tcx},${topY+hpx} L${tx1},${topY} L${tx2},${topY} Z`}
-                            fill="rgba(110,70,20,0.28)" stroke={T.ink} strokeWidth="0.7" />
-                        )}
-                        {shown.map((sid, j) => (
-                          <g key={`${u.id}sym${j}`}
-                            transform={`translate(${cx},${y0 + j * gs}) scale(${gs / 24})`}>
-                            {glyphEls(sid, `${u.id}_${j}`)}
-                          </g>
-                        ))}
-                      </g>
-                    );
-                  })}
-                </g>
-
-                {/* BI bars */}
-                <g clipPath="url(#biclip)">
-                  {units.map((u, i) => {
-                    if (u.bioturbIndex == null) return null;
-                    const topY = yOf(cumH[i] + u.thickness);
-                    const hpx  = u.thickness * SPX;
-                    const barW = (u.bioturbIndex / 6) * BTW;
-                    const biColor = u.bioturbIndex <= 1 ? "#A8C8E8"
-                      : u.bioturbIndex <= 3 ? "#6699BB"
-                      : u.bioturbIndex <= 5 ? "#336699"
-                      : "#1A4466";
-                    return (
-                      <g key={`${u.id}bi`}>
-                        <rect x={BTX} y={topY} width={barW} height={Math.max(1, hpx)}
-                          fill={biColor} fillOpacity="0.7" />
-                        {hpx > 14 && (
-                          <text x={BTX + BTW / 2} y={topY + hpx / 2 + 3.5}
-                            textAnchor="middle" style={{ fontSize: 8,
-                              fontFamily: MONO, fill: "#1A4466", fontWeight: 600 }}>
-                            {u.bioturbIndex}
-                          </text>
-                        )}
-                      </g>
-                    );
-                  })}
-                </g>
+                {/* Índice de bioturbación */}
+                {P.bi != null && (
+                  <g clipPath="url(#biclip)">
+                    {units.map((u, i) => {
+                      if (u.bioturbIndex == null) return null;
+                      const topY = yOf(cumH[i] + u.thickness), hpx = u.thickness * SPX;
+                      return (
+                        <g key={`${u.id}bi`}>
+                          <rect x={P.bi} y={topY} width={(u.bioturbIndex / 6) * BTW} height={Math.max(1, hpx)}
+                            fill={biColor(u.bioturbIndex)} />
+                          {hpx > 12 && (
+                            <text x={P.bi + BTW / 2} y={topY + hpx / 2 + 4} textAnchor="middle" style={{ fontSize: 11,
+                              fontWeight: 700, fill: T.ink, stroke: "#FFFCF2", strokeWidth: 3, paintOrder: "stroke" }}>
+                              {u.bioturbIndex}</text>
+                          )}
+                        </g>
+                      );
+                    })}
+                  </g>)}
 
                 {/* Icnofósiles */}
-                <g clipPath="url(#ichnoclip)">
-                  {units.map((u, i) => {
-                    const ichnos = (u.traceIchnos || []).filter(findI);
-                    if (!ichnos.length) return null;
-                    const topY = yOf(cumH[i] + u.thickness);
-                    const hpx  = u.thickness * SPX;
-                    const midY = topY + hpx / 2;
-                    const gs   = 22;
-                    const cx   = ITX + ITW / 2;
-                    const maxN = Math.max(1, Math.floor(hpx / gs));
-                    const shown = ichnos.slice(0, maxN);
-                    const y0 = midY - (shown.length - 1) * gs / 2;
-                    return (
-                      <g key={`${u.id}icn`}>
-                        {shown.map((iid, j) => (
-                          <g key={`${u.id}icn${j}`}
-                            transform={`translate(${cx},${y0 + j * gs}) scale(${gs / 26})`}>
-                            {ichnoGlyphEls(iid, `${u.id}_i${j}`)}
-                          </g>
-                        ))}
-                      </g>
-                    );
-                  })}
-                </g>
+                {P.icno != null && (
+                  <g clipPath="url(#ichnoclip)">
+                    {units.map((u, i) => {
+                      const ichnos = (u.traceIchnos || []).filter(findI);
+                      if (!ichnos.length) return null;
+                      const hpx = u.thickness * SPX, midY = yOf(cumH[i] + u.thickness) + hpx / 2, gs = 24;
+                      const shown = ichnos.slice(0, Math.max(1, Math.floor(hpx / gs)));
+                      const y0 = midY - (shown.length - 1) * gs / 2;
+                      return shown.map((iid, j) => (
+                        <g key={`${u.id}icn${j}`} transform={`translate(${P.icno + ITW / 2},${y0 + j * gs})`}>
+                          {ichnoGlyphEls(iid, `${u.id}_i${j}`)}
+                        </g>
+                      ));
+                    })}
+                  </g>)}
 
-                {units.map((u, i) => {
-                  const topY = yOf(cumH[i] + u.thickness);
-                  const hpx  = u.thickness * SPX;
-                  const midY = topY + hpx / 2;
-                  const li   = findL(u.lithoId);
-                  const botM = cumH[i], topM = cumH[i] + u.thickness;
-                  const hasPhoto = !!u.photo;
-
-                  const lns = [];
-                  lns.push({ t: `${botM.toFixed(2)}–${topM.toFixed(2)} m`,
-                             b: true, s: 11, c: T.text, fam: MONO });
-                  lns.push({ t: li[1], b: true, s: 10.5, c: T.text, fam: SERIF, it: true });
-                  if (u.lithoId2 && u.lithoId2 !== u.lithoId) {
-                    const li2 = findL(u.lithoId2);
-                    const r = Math.round((u.lithoRatio ?? 0.5) * 100);
-                    const ra = rangeCm(u.interpLi1MinCm, u.interpLi1MaxCm);
-                    const rb = rangeCm(u.interpLi2MinCm, u.interpLi2MaxCm);
-                    // con ambos rangos la proporción la dan los espesores, no el selector
-                    lns.push({ t: `↳ intercalada c/ ${li2[1]}${ra && rb ? "" : ` (${r}/${100-r})`}`,
-                               s: 9.5, c: T.borderDk, fam: SERIF, it: true });
-                    const ib = interBeds(u, SPX);
-                    if (ib) {
-                      const txt = x => x[0] === x[1] ? `${x[0]}` : `${x[0]}–${x[1]}`;
-                      lns.push({ t: [ra && `Li₁ ${txt(ra)} cm`, rb && `Li₂ ${txt(rb)} cm`].filter(Boolean).join(" · ")
-                                   + (ib.k > 1.05 ? ` (capas ×${ib.k < 10 ? ib.k.toFixed(1) : Math.round(ib.k)})` : ""),
-                                 s: 9, c: T.text2 });
-                    }
-                  }
-                  if (u.color)
-                    lns.push({ t: `Color: ${u.color}`, s: 9.5, c: T.text2 });
-                  if (u.structures)
-                    lns.push({ t: u.structures.length > 50 ? u.structures.slice(0,48)+"…" : u.structures,
-                               s: 9.5, c: T.text2, it: true });
-                  if (u.fossilsDating)
-                    lns.push({ t: `◆ ${u.fossilsDating.slice(0, 48)}`, s: 9.5, c: T.indigo });
-                  if (u.environment)
-                    lns.push({ t: `⬡ ${u.environment}`, s: 9.5, c: T.green });
-                  if (u.paleocurrent)
-                    lns.push({ t: `↻ ${u.paleocurrent}`, s: 9.5, c: T.rust });
-                  if (u.weathering && u.weathering !== "fresco")
-                    lns.push({ t: `Meteo: ${u.weathering}`, s: 9, c: T.text3 });
-                  if (u.notes)
-                    lns.push({ t: `Nota: ${u.notes.slice(0, 45)}`, s: 9, c: T.text3 });
-
-                  const maxL = Math.max(1, Math.min(lns.length, Math.floor(hpx / 11.5)));
-                  const vis  = lns.slice(0, maxL);
-                  const sY   = midY - (vis.length * 11.5) / 2 + 9;
-                  const photoY = midY - PHH / 2;
-
+                {/* Descripciones */}
+                {etiquetas(units, cumH, SPX, P).map(({ u, i, midY, y, lineas }) => {
+                  const li = findL(u.lithoId), xl = P.texto - 4;
+                  const tramo = `${cumH[i].toFixed(2)}–${(cumH[i] + u.thickness).toFixed(2)} m`;
+                  const photoY = Math.max(MT, midY - PHH / 2);
                   return (
                     <g key={`lbl${u.id}`}>
-                      <line x1={STX + STW + 2} y1={midY} x2={LX - 4} y2={midY}
-                        stroke={T.text3} strokeWidth="0.6" strokeDasharray="2,3" />
-                      {vis.map((ln, j) => (
-                        <text key={j} x={LX} y={sY + j * 11.5} style={{
-                          fontSize: ln.s, fontFamily: ln.fam || SANS,
-                          fontWeight: ln.b ? 600 : 400,
-                          fontStyle: ln.it ? "italic" : "normal",
-                          fill: ln.c ?? T.text }}>{ln.t}</text>
+                      {lineas.length > 0 && (
+                        <path d={`M${P.der + 1},${midY} L${P.der + 5},${midY} L${xl - 3},${y + 8} H${xl}`}
+                          fill="none" stroke={T.text3} strokeWidth="0.7" />)}
+                      {lineas.map((ln, j) => (
+                        <text key={j} x={P.texto} y={y + 12 + j * ALTO_LINEA} style={{
+                          fontSize: 11, fontStyle: ln.it ? "italic" : "normal", fill: ln.c ?? T.text2 }}>
+                          {ln.lito ? (<>
+                            <tspan style={{ fontSize: 13, fontFamily: SERIF, fontWeight: 700, fill: T.text }}>{ln.lito}</tspan>
+                            <tspan dx="7" style={{ fontVariantNumeric: "tabular-nums" }}>{tramo} · {u.thickness.toFixed(2)} m</tspan>
+                          </>) : ln.t}</text>
                       ))}
-                      {hasPhoto && (
+                      {u.photo && (
                         <g style={{ cursor: "pointer" }}
                           onClick={() => setPhotoModal({ photo: u.photo,
-                            label: `${botM.toFixed(2)}–${topM.toFixed(2)} m · ${li[1]}${
-                              u.photoCaption ? " · " + u.photoCaption : ""}` })}>
-                          <rect x={PHX - 3} y={photoY - 3} width={PHW + 6} height={PHH + 6}
-                            fill={T.hdrBg} />
-                          <image href={u.photo} x={PHX} y={photoY}
+                            label: `${tramo} · ${li[1]}${u.photoCaption ? " · " + u.photoCaption : ""}` })}>
+                          <title>Ampliar la foto</title>
+                          <rect x={P.foto - 2} y={photoY - 2} width={PHW + 4} height={PHH + 4} fill="#fff" stroke={T.text3} strokeWidth="0.8" />
+                          <image href={u.photo} x={P.foto} y={photoY}
                             width={PHW} height={PHH} preserveAspectRatio="xMidYMid slice" />
-                          <rect x={PHX} y={photoY} width={PHW} height={PHH}
-                            fill="none" stroke={T.gold} strokeWidth="0.6" />
-                          <text x={PHX + PHW / 2} y={photoY + PHH + 11} textAnchor="middle"
-                            style={{ fontSize: 8, fontFamily: SERIF, fontStyle: "italic",
-                                     fill: T.text3 }}>foto ➜ click p/ ampliar</text>
                         </g>
                       )}
                     </g>
                   );
                 })}
 
-                {/* LEGEND */}
-                <g transform={`translate(${CX},${MT + totalH * SPX + 24})`}>
-                  <text x={0} y={0} style={{ fontSize: 12, fontFamily: SERIF,
-                    fontStyle: "italic", fill: T.text, fontWeight: 600 }}>
-                    Simbología de contactos</text>
-                  <line x1={0} y1={4} x2={150} y2={4} stroke={T.gold} strokeWidth=".8" />
-                  {CONTACTS.map(([ct, name], ci) => {
-                    const lx = (ci % 2) * 215, ly = 20 + Math.floor(ci / 2) * 18;
-                    return (
-                      <g key={ct} transform={`translate(${lx},${ly})`}>
-                        <path d={cPath(ct, 0, 55, 0)} fill="none"
-                          stroke={cClr(ct)} strokeWidth={cWid(ct)}
-                          strokeDasharray={cDash(ct)} />
-                        <text x={62} y={4} style={{ fontSize: 10, fontFamily: SANS,
-                          fill: T.text2 }}>{name}</text>
-                      </g>
-                    );
-                  })}
-
-                  <text x={0} y={62} style={{ fontSize: 12, fontFamily: SERIF,
-                    fontStyle: "italic", fill: T.text, fontWeight: 600 }}>
-                    Litologías presentes</text>
-                  <line x1={0} y1={66} x2={150} y2={66} stroke={T.gold} strokeWidth=".8" />
-                  {usedLith.map((l, i) => {
-                    const lx = (i % 2) * 270, ly = 82 + Math.floor(i / 2) * 17;
-                    return (
-                      <g key={l[0]} transform={`translate(${lx},${ly})`}>
-                        <rect width="22" height="12" fill={`url(#${l[2]})`}
-                          stroke={T.ink} strokeWidth=".5" />
-                        <text x={28} y={10} style={{ fontSize: 9.5, fontFamily: SANS,
-                          fill: T.text2 }}>{l[1]}</text>
-                      </g>
-                    );
-                  })}
-
-                  {usedStruct.length > 0 && (
-                    <g transform={`translate(0,${structsTopY})`}>
-                      <text x={0} y={0} style={{ fontSize: 12, fontFamily: SERIF,
-                        fontStyle: "italic", fill: T.text, fontWeight: 600 }}>
-                        Estructuras presentes</text>
-                      <line x1={0} y1={4} x2={150} y2={4} stroke={T.gold} strokeWidth=".8" />
-                      {usedStruct.map((s, i) => {
-                        const lx = (i % 2) * 270, ly = 18 + Math.floor(i / 2) * 17;
-                        return (
-                          <g key={s[0]} transform={`translate(${lx},${ly})`}>
-                            <g transform="translate(10,5) scale(0.5)">{glyphEls(s[0], `lg${s[0]}`)}</g>
-                            <text x={28} y={9} style={{ fontSize: 9.5, fontFamily: SANS,
-                              fill: T.text2 }}>{s[1]}</text>
-                          </g>
-                        );
-                      })}
-                    </g>
-                  )}
-
-                  {usedSampleTypes.length > 0 && (
-                    <g transform={`translate(0,${sampTopY})`}>
-                      <text x={0} y={0} style={{ fontSize: 12, fontFamily: SERIF,
-                        fontStyle: "italic", fill: T.text, fontWeight: 600 }}>
-                        Muestras</text>
-                      <line x1={0} y1={4} x2={150} y2={4} stroke={T.gold} strokeWidth=".8" />
-                      {usedSampleTypes.map((t, i) => {
-                        const lx = (i % 2) * 270, ly = 18 + Math.floor(i / 2) * 17;
-                        return (
-                          <g key={t[0]} transform={`translate(${lx},${ly})`}>
-                            <circle cx={6} cy={5} r="3.5" fill={t[2]}
-                              stroke="#FCF7E8" strokeWidth="0.6" />
-                            <text x={18} y={9} style={{ fontSize: 9.5, fontFamily: SANS,
-                              fill: T.text2 }}>{t[1]}</text>
-                          </g>
-                        );
-                      })}
-                    </g>
-                  )}
-
-                  {usedMods.length > 0 && (
-                    <g transform={`translate(0,${modsTopY})`}>
-                      <text x={0} y={0} style={{ fontSize: 12, fontFamily: SERIF,
-                        fontStyle: "italic", fill: T.text, fontWeight: 600 }}>
-                        Modificadores de zona</text>
-                      <line x1={0} y1={4} x2={200} y2={4} stroke={T.gold} strokeWidth=".8" />
-                      {usedMods.map((m, i) => {
-                        const lx = (i % 2) * 270, ly = 18 + Math.floor(i / 2) * 17;
-                        return (
-                          <g key={m[0]} transform={`translate(${lx},${ly})`}>
-                            <rect width="22" height="12" fill={`url(#${m[2]})`} fillOpacity="0.72"
-                              stroke={T.ink} strokeWidth=".5" />
-                            <text x={28} y={10} style={{ fontSize: 9.5, fontFamily: SANS,
-                              fill: T.text2 }}>{m[1]}</text>
-                          </g>
-                        );
-                      })}
-                    </g>
-                  )}
-
-                  {usedIchno.length > 0 && (
-                    <g transform={`translate(0,${ichnoTopY})`}>
-                      <text x={0} y={0} style={{ fontSize: 12, fontFamily: SERIF,
-                        fontStyle: "italic", fill: T.text, fontWeight: 600 }}>
-                        Trazas fósiles / Icnofácies</text>
-                      <line x1={0} y1={4} x2={200} y2={4} stroke={T.gold} strokeWidth=".8" />
-                      {usedIchno.map((t, i) => {
-                        const lx = (i % 2) * 270, ly = 18 + Math.floor(i / 2) * 17;
-                        return (
-                          <g key={t[0]} transform={`translate(${lx},${ly})`}>
-                            <g transform="translate(10,5) scale(0.5)">{ichnoGlyphEls(t[0], `lg${t[0]}`)}</g>
-                            <text x={28} y={9} style={{ fontSize: 9.5, fontFamily: SANS,
-                              fill: T.text2 }}>{t[1]}</text>
-                          </g>
-                        );
-                      })}
-                    </g>
-                  )}
-
-                  {hasBI && (
-                    <g transform={`translate(0,${biTopY})`}>
-                      <text x={0} y={0} style={{ fontSize: 12, fontFamily: SERIF,
-                        fontStyle: "italic", fill: T.text, fontWeight: 600 }}>
-                        Índice de bioturbación (BI)</text>
-                      <line x1={0} y1={4} x2={200} y2={4} stroke={T.gold} strokeWidth=".8" />
-                      {[0,1,2,3,4,5,6].map(v => {
-                        const biColor = v <= 1 ? "#A8C8E8" : v <= 3 ? "#6699BB" : v <= 5 ? "#336699" : "#1A4466";
-                        const desc = ["Sin bioturbación","<10 % bioturbado","10–40 %","40–60 %","60–90 %",">90 %","Bioturbación completa"][v];
-                        return (
-                          <g key={v} transform={`translate(${(v % 4) * 130},${18 + Math.floor(v / 4) * 16})`}>
-                            <rect width="14" height="10" fill={biColor} fillOpacity="0.8"
-                              stroke={T.ink} strokeWidth=".5" />
-                            <text x={20} y={9} style={{ fontSize: 9, fontFamily: MONO,
-                              fill: T.text2 }}><tspan fontWeight="700">{v}</tspan> {desc}</text>
-                          </g>
-                        );
-                      })}
-                    </g>
-                  )}
+                {/* LEYENDA: ancho completo, tres columnas */}
+                <g transform={`translate(${P.x0 + 10},${MT + altoCol + 30})`}>
+                  {leyenda.map(b => (
+                    <g key={b.titulo} transform={`translate(0,${b.y})`}>
+                      <text style={{ fontSize: 13, fontFamily: SERIF, fontWeight: 700, fill: T.text }}>{b.titulo}</text>
+                      <line x1={0} y1={5} x2={svgW - 20} y2={5} stroke={T.border} strokeWidth="0.8" />
+                      {b.items.map(([k, icono, texto], i) => (
+                        <g key={k} transform={`translate(${(i % LEY_COLS) * (svgW - 20) / LEY_COLS},${12 + Math.floor(i / LEY_COLS) * LEY_FILA})`}>
+                          {icono}
+                          <text x={38} y={12} style={{ fontSize: 11, fill: T.text2 }}>{texto}</text>
+                        </g>))}
+                    </g>))}
                 </g>
               </svg>
             </div>
@@ -4063,7 +3874,7 @@ function ColumnaEstratigrafica() {
               borderBottom: `2px solid ${T.gold}` }} />
             <div style={{
               padding: "12px 18px", fontFamily: SERIF, fontStyle: "italic",
-              fontSize: 13, color: T.text, background: T.panel,
+              fontSize: 14, color: T.text, background: T.panel,
               display: "flex", justifyContent: "space-between",
               alignItems: "center", gap: 16 }}>
               <span>{photoModal.label}</span>
@@ -4087,20 +3898,20 @@ function ColumnaEstratigrafica() {
             <div style={{ fontFamily: SERIF, fontStyle: "italic", fontSize: 20,
               marginBottom: 6, color: T.text }}>Guía de valores para el CSV</div>
             <div style={{ borderBottom: `1px solid ${T.gold}`, marginBottom: 14,
-              paddingBottom: 8, fontSize: 11.5, color: T.text2 }}>
-              Use el template como punto de partida. En negrita el identificador aceptado;
+              paddingBottom: 8, fontSize: 13, color: T.text2 }}>
+              Use la plantilla como punto de partida. En negrita el identificador aceptado;
               en cursiva el nombre descriptivo.
             </div>
 
-            <div style={{ fontFamily: MONO, fontSize: 11.5, fontWeight: 600,
+            <div style={{ fontFamily: MONO, fontSize: 13, fontWeight: 600,
               color: T.borderDk, letterSpacing: ".05em", marginBottom: 8,
               textTransform: "uppercase" }}>lithology (litología)</div>
             {LITH_GROUPS.map(grp => (
               <div key={grp} style={{ marginBottom: 9 }}>
-                <div style={{ fontFamily: SERIF, fontStyle: "italic", fontSize: 11.5,
+                <div style={{ fontFamily: SERIF, fontStyle: "italic", fontSize: 13,
                   color: T.green, marginBottom: 3 }}>{grp}</div>
                 <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr",
-                  gap: "3px 14px", fontSize: 10.5, fontFamily: MONO }}>
+                  gap: "3px 14px", fontSize: 12.5, fontFamily: MONO }}>
                   {LITH.filter(l => l[4] === grp).map(l => (
                     <div key={l[0]} style={{ color: T.text2 }}>
                       <span style={{ color: T.text, fontWeight: 600 }}>{l[0]}</span>
@@ -4119,8 +3930,8 @@ function ColumnaEstratigrafica() {
             <Section title="environment (ambiente, valor libre)" items={ENVS.map(e => [e, ""])} simple />
 
             <div style={{ marginTop: 16, padding: "12px 14px", background: T.panelAlt,
-              border: `1px solid ${T.border}`, fontSize: 11.5, lineHeight: 1.7 }}>
-              <b style={{ fontFamily: SERIF, fontStyle: "italic", fontSize: 13 }}>Notas:</b><br/>
+              border: `1px solid ${T.border}`, fontSize: 13, lineHeight: 1.7 }}>
+              <b style={{ fontFamily: SERIF, fontStyle: "italic", fontSize: 14 }}>Notas:</b><br/>
               · <b>thickness</b> es obligatorio, numérico positivo (e.g. <code>2.50</code>).<br/>
               · Para lavas e intrusivos use <code>coherent</code> en grainSize (columna ancha, no clástica).<br/>
               · Lapilli = <code>granule</code> (2–64 mm); bloques/bombas = <code>cobble</code> (&gt;64 mm); ceniza = <code>silt</code>/<code>clay</code>.<br/>
@@ -4146,7 +3957,7 @@ function ColumnaEstratigrafica() {
           left: "50%", transform: "translateX(-50%)", zIndex: 200,
           maxWidth: "calc(100vw - 24px)", textAlign: "center",
           background: T.hdrBg, color: T.hdrFg, padding: "10px 22px",
-          borderRadius: 3, fontFamily: MONO, fontSize: 12, letterSpacing: ".04em",
+          borderRadius: 3, fontFamily: MONO, fontSize: 13, letterSpacing: ".04em",
           border: `1px solid ${T.gold}`, boxShadow: "0 6px 24px rgba(0,0,0,.3)" }}>
           {toast}</div>
       )}
@@ -4157,12 +3968,12 @@ function ColumnaEstratigrafica() {
 function Section({ title, items, simple }) {
   return (
     <div style={{ marginBottom: 14 }}>
-      <div style={{ fontFamily: MONO, fontSize: 11.5, fontWeight: 600,
+      <div style={{ fontFamily: MONO, fontSize: 13, fontWeight: 600,
         color: T.borderDk, letterSpacing: ".05em", marginBottom: 6,
         textTransform: "uppercase" }}>{title}</div>
       <div style={{ display: "grid",
         gridTemplateColumns: simple ? "1fr 1fr" : "1fr 1fr 1fr",
-        gap: "4px 14px", fontSize: 10.5, fontFamily: MONO }}>
+        gap: "4px 14px", fontSize: 12.5, fontFamily: MONO }}>
         {items.map(([k, v], i) => (
           <div key={i} style={{ color: T.text2 }}>
             <span style={{ color: T.text, fontWeight: 600 }}>{k}</span>
@@ -4182,7 +3993,7 @@ function Section({ title, items, simple }) {
 // ═══════════════════════════════════════════════════════════════
 function MetaForm({ meta, setMeta, inputStyle, lblStyle, secStyle, btnBase, captureGps }) {
   const m = (k, v) => setMeta(p => ({ ...p, [k]: v }));
-  const hint = { fontSize: 9.5, color: T.text3, fontStyle: "italic", fontFamily: SERIF };
+  const hint = { fontSize: 11.5, color: T.text3, fontStyle: "italic", fontFamily: SERIF };
   const E1 = parseFloat(meta.utmE), N1 = parseFloat(meta.utmN);
   const E2 = parseFloat(meta.utmE2), N2 = parseFloat(meta.utmN2);
   const secAz = [E1, N1, E2, N2].every(Number.isFinite) ? utmBearing(E1, N1, E2, N2) : null;
@@ -4281,7 +4092,7 @@ function MetaForm({ meta, setMeta, inputStyle, lblStyle, secStyle, btnBase, capt
 
       {secAz != null && (
         <div style={{ padding: "8px 10px", background: "#E3EEDD",
-          border: `1px solid ${T.green}`, borderRadius: 3, fontSize: 11,
+          border: `1px solid ${T.green}`, borderRadius: 3, fontSize: 12.5,
           color: T.text, fontFamily: MONO }}>
           ↳ Azimut de sección (base→techo): <b>{Math.round(secAz)}°</b>
           <div style={{ ...hint, marginTop: 2 }}>
@@ -4291,13 +4102,13 @@ function MetaForm({ meta, setMeta, inputStyle, lblStyle, secStyle, btnBase, capt
         </div>
       )}
       <div style={hint}>
-        Chile continental: huso 18 o 19, hemisferio S, datum WGS84. Cargá la
+        Chile continental: huso 18 o 19, hemisferio S, datum WGS84. Carga la
         <b> base</b> para ubicar la columna; agregá el <b>techo</b> para calcular
         el azimut y dibujar la traza en <b>Google Earth (KMZ)</b>.
       </div>
 
       <div style={secStyle}>· Sección ·</div>
-      <label style={lblStyle}>Azimut manual (grados; usado solo si no cargás el techo)
+      <label style={lblStyle}>Azimut manual (grados; usado solo si no cargas el techo)
         <input type="text" placeholder="30"
           value={meta.azimuth} onChange={e => m("azimuth", e.target.value)}
           style={inputStyle} />
@@ -4338,7 +4149,7 @@ function SamplesForm({ samples, addSample, delSample, totalH, inputStyle, lblSty
     setH(""); setCode(""); setUtmE(""); setUtmN("");
   };
   const sorted = [...samples].sort((a, b) => b.height - a.height);
-  const hint = { fontSize: 9.5, color: T.text3, fontStyle: "italic", fontFamily: SERIF };
+  const hint = { fontSize: 11.5, color: T.text3, fontStyle: "italic", fontFamily: SERIF };
   return (
     <div style={{ padding: "12px 16px", display: "flex", flexDirection: "column", gap: 9, flex: 1 }}>
       <div style={{ ...secStyle, marginTop: 0, paddingTop: 0, borderTop: "none" }}>· Nueva muestra ·</div>
@@ -4368,7 +4179,7 @@ function SamplesForm({ samples, addSample, delSample, totalH, inputStyle, lblSty
             onChange={e => setUtmN(e.target.value)} style={inputStyle} />
         </label>
       </div>
-      <button onClick={grabGps} style={{ ...btnBase, fontSize: 10.5 }}>
+      <button onClick={grabGps} style={{ ...btnBase, fontSize: 12.5 }}>
         📍  Capturar GPS aquí</button>
       <div style={hint}>
         Toma la posición del punto de muestreo. Zona {meta?.utmZone || "—"}{meta?.utmHemi || "S"} ·
@@ -4392,10 +4203,10 @@ function SamplesForm({ samples, addSample, delSample, totalH, inputStyle, lblSty
                 <span style={{ width: 11, height: 11, borderRadius: "50%", flexShrink: 0,
                   background: t[2], border: `1px solid ${T.borderDk}` }} />
                 <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontSize: 11.5, fontWeight: 600, fontFamily: MONO, color: T.text }}>
+                  <div style={{ fontSize: 13, fontWeight: 600, fontFamily: MONO, color: T.text }}>
                     {s.code} <span style={{ color: T.text3, fontWeight: 400 }}>· {s.height} m{out ? " ⚠" : ""}</span>
                   </div>
-                  <div style={{ fontSize: 9.5, color: T.text3, fontStyle: "italic" }}>
+                  <div style={{ fontSize: 11.5, color: T.text3, fontStyle: "italic" }}>
                     {t[1]}{s.utmE && s.utmN ? ` · 📍 ${Math.round(s.utmE)}E / ${Math.round(s.utmN)}N` : ""}
                   </div>
                 </div>
@@ -4413,7 +4224,7 @@ function SamplesForm({ samples, addSample, delSample, totalH, inputStyle, lblSty
 // ═══════════════════════════════════════════════════════════════
 // PANEL DE CORRELACIÓN 2D — columnas lado a lado
 // ═══════════════════════════════════════════════════════════════
-const PASO_COL = 230;   // separación mínima entre columnas (px)
+const PASO_COL = 280;   // separación mínima entre columnas (px)
 function PanelCorrelacion({ cols, ext, setExt, corrSel, setCorrSel, tocar, edgeStyle, isNarrow,
                             showToast, inputStyle, btnBase, btnSmall, cerrar, ver3d }) {
   const v = { nivel: "cota", espacio: "pareja", zoom: 1, relleno: true, ...ext.vista };
@@ -4491,8 +4302,8 @@ function PanelCorrelacion({ cols, ext, setExt, corrSel, setCorrSel, tocar, edgeS
       showToast("✓ PNG exportado");
     } catch { showToast("⚠ No se pudo generar el PNG"); }
   };
-  const aviso = { fontSize: 11, color: T.danger, lineHeight: 1.4 };
-  const lbl = { fontSize: 11, color: T.text2, display: "flex", flexDirection: "column", gap: 3 };
+  const aviso = { fontSize: 12.5, color: T.danger, lineHeight: 1.4 };
+  const lbl = { fontSize: 12.5, color: T.text2, display: "flex", flexDirection: "column", gap: 3 };
 
   return (
     <div role="dialog" aria-label="Panel de correlación" style={{ position: "fixed", inset: 0, zIndex: 60,
@@ -4520,23 +4331,23 @@ function PanelCorrelacion({ cols, ext, setExt, corrSel, setCorrSel, tocar, edgeS
             </select></label>
           <label style={lbl}>Tamaño vertical
             <input type="range" min="0.4" max="5" step="0.1" value={v.zoom} onChange={e => setV({ zoom: Number(e.target.value) })} /></label>
-          <label style={{ fontSize: 11.5, color: T.text2 }}>
+          <label style={{ fontSize: 13, color: T.text2 }}>
             <input type="checkbox" checked={v.relleno} onChange={e => setV({ relleno: e.target.checked })} /> Rellenar entre correlaciones</label>
           {sinNivel.length > 0 && <div style={aviso}>⚠ {datum ? "Sin el nivel de referencia" : "Sin cota de base en la ficha"}: {sinNivel.join(", ")}. {sinNivel.length > 1 ? "Se dibujan" : "Se dibuja"} desde el nivel más bajo, sin valor vertical.</div>}
           {con.length > 1 && !ubicadas && <div style={aviso}>⚠ Hay columnas sin coordenadas: van en el orden del proyecto.</div>}
 
           <div style={{ borderTop: `1px solid ${T.border}`, paddingTop: 10, display: "flex", gap: 6, alignItems: "center" }}>
-            <b style={{ flex: 1, fontSize: 12.5 }}>Correlaciones ({corrs.length})</b>
+            <b style={{ flex: 1, fontSize: 13.5 }}>Correlaciones ({corrs.length})</b>
             <button style={btnSmall} onClick={() => { setCorrSel(null); showToast("Toca un contacto para empezar la nueva correlación"); }}>＋ Nueva</button>
           </div>
-          <div style={{ fontSize: 11, color: T.text3, lineHeight: 1.4 }}>
+          <div style={{ fontSize: 12.5, color: T.text3, lineHeight: 1.4 }}>
             {sel ? `Toca el contacto de «${sel.nombre}» en cada columna; de nuevo para quitarlo.`
               : "Toca un contacto (los puntos al costado de las columnas) para empezar una correlación."}</div>
           {corrs.map((k, i) => (
             <div key={k.id} style={{ border: `1px solid ${k.id === corrSel ? T.green : T.border}`, borderRadius: 3,
               background: k.id === corrSel ? "#E3EEDD" : T.card, padding: 7, display: "flex", flexDirection: "column", gap: 6 }}>
               <button onClick={() => setCorrSel(k.id === corrSel ? null : k.id)} style={{ all: "unset", cursor: "pointer",
-                display: "flex", gap: 7, alignItems: "center", fontSize: 12 }}>
+                display: "flex", gap: 7, alignItems: "center", fontSize: 13 }}>
                 <i style={{ width: 13, height: 13, background: k.color, borderRadius: 2 }} />
                 <span style={{ flex: 1 }}>{k.nombre}</span><small>{pts[i].filter(Boolean).length} de {orden.length}</small></button>
               {k.id === corrSel && (<>
@@ -4556,7 +4367,7 @@ function PanelCorrelacion({ cols, ext, setExt, corrSel, setCorrSel, tocar, edgeS
               {huerfanas[i].length > 0 && <div style={aviso}>⚠ Sin contacto en {huerfanas[i].join(", ")}: su unidad fue borrada.</div>}
             </div>
           ))}
-          {cortes.some(l => l.length) && <div style={{ fontSize: 11, color: T.text3, lineHeight: 1.4 }}>
+          {cortes.some(l => l.length) && <div style={{ fontSize: 12.5, color: T.text3, lineHeight: 1.4 }}>
             Las fallas se ubican según las bases de las columnas; pueden diferir del 3D. Su manteo y la separación no se representan aquí.</div>}
           {cortes.some(l => l.length) && cotas.some(z => !isFinite(z)) && <div style={aviso}>⚠ Sin cota de base en {orden.filter((_, i) => !isFinite(cotas[i])).map(q => q.c.nombre).join(", ")}: la posición de las fallas es aproximada.</div>}
           {cruces.map((q, i) => <div key={i} style={aviso}>⚠ «{q.a.nombre}» y «{q.b.nombre}» se cruzan entre {q.cols.map(id => con.find(c => c.id === id).nombre).join(" y ")}: revisa los contactos. Entre correlaciones de distinto tipo puede ser válido (límites diacrónicos).</div>)}
@@ -4572,10 +4383,10 @@ function PanelCorrelacion({ cols, ext, setExt, corrSel, setCorrSel, tocar, edgeS
               {marcas.map(z => (
                 <g key={z}>
                   <line x1={IZQ - 22} x2={W - 30} y1={Y(z)} y2={Y(z)} stroke={T.border} strokeWidth="0.5" strokeDasharray="2,4" />
-                  <text x={IZQ - 26} y={Y(z) + 3.5} textAnchor="end" style={{ fontSize: 9.5, fontFamily: MONO, fill: T.text2 }}>
+                  <text x={IZQ - 26} y={Y(z) + 3.5} textAnchor="end" style={{ fontSize: 11, fontFamily: MONO, fill: T.text2 }}>
                     {datum && z > 0 ? "+" : ""}{z}</text>
                 </g>))}
-              <text x={10} y={16} style={{ fontSize: 9, fontFamily: MONO, fill: T.text3 }}>
+              <text x={10} y={16} style={{ fontSize: 11, fontFamily: MONO, fill: T.text3 }}>
                 {datum ? `m respecto de «${datum.nombre}»` : "m s.n.m. en la base; hacia arriba, espesor"}</text>
               {datum && <line x1={IZQ - 22} x2={W - 30} y1={Y(0)} y2={Y(0)} stroke={datum.color} strokeWidth="1" />}
 
@@ -4602,7 +4413,7 @@ function PanelCorrelacion({ cols, ext, setExt, corrSel, setCorrSel, tocar, edgeS
                   <g key={"f" + f.id + i}>
                     <line x1={x} x2={x} y1={ARR - 6} y2={ARR + altoDib + 8} stroke={f.color} strokeWidth="2.2"
                       strokeDasharray={f.certeza === "inferida" ? "9,5" : f.certeza === "cubierta" ? "2,5" : "none"} />
-                    <text transform={`translate(${x - 5},${ARR + altoDib}) rotate(-90)`} style={{ fontSize: 9.5, fontFamily: SANS, fill: f.color }}>{f.nombre}</text>
+                    <text transform={`translate(${x - 5},${ARR + altoDib}) rotate(-90)`} style={{ fontSize: 11, fontFamily: SANS, fill: f.color }}>{f.nombre}</text>
                   </g>);
               }))}
 
@@ -4611,16 +4422,16 @@ function PanelCorrelacion({ cols, ext, setExt, corrSel, setCorrSel, tocar, edgeS
                 return (
                   <g key={c.id} opacity={bases[i] == null ? 0.75 : 1}>
                     <clipPath id={`${pre}colclip`}><rect x={CX} y={MT} width={CW} height={alto} /></clipPath>
-                    <text x={X(i) + CW / 2} y={yt - 20} textAnchor="middle" style={{ fontSize: 11.5, fontFamily: SERIF,
+                    <text x={X(i) + CW / 2} y={yt - 20} textAnchor="middle" style={{ fontSize: 13, fontFamily: SERIF,
                       fontWeight: 600, fill: T.text }}>{c.nombre.length > 32 ? c.nombre.slice(0, 31) + "…" : c.nombre}</text>
-                    <text x={X(i) + CW / 2} y={yt - 8} textAnchor="middle" style={{ fontSize: 9, fontFamily: MONO, fill: T.text2 }}>
+                    <text x={X(i) + CW / 2} y={yt - 8} textAnchor="middle" style={{ fontSize: 11, fontFamily: MONO, fill: T.text2 }}>
                       {c.H.toFixed(1)} m</text>
                     <g transform={`translate(${X(i) - CX},${yt - MT})`}>
                       <ColumnaLitologica units={c.units} spx={spx} edgeStyle={edgeStyle} pre={pre} />
                     </g>
                     {i < orden.length - 1 && ubicadas && (
                       <text x={(X(i) + CW + X(i + 1)) / 2} y={ARR + altoDib + 24} textAnchor="middle"
-                        style={{ fontSize: 9.5, fontFamily: MONO, fill: T.text2 }}>
+                        style={{ fontSize: 11, fontFamily: MONO, fill: T.text2 }}>
                         ↔ {saltos[i] >= 1000 ? (saltos[i] / 1000).toFixed(2) + " km" : Math.round(saltos[i]) + " m"}</text>)}
                   </g>);
               })}
@@ -4648,7 +4459,7 @@ function PanelCorrelacion({ cols, ext, setExt, corrSel, setCorrSel, tocar, edgeS
                 {corrs.map((k, i) => (
                   <g key={k.id} transform={`translate(0,${18 + i * 17})`}>
                     <line x1={0} x2={34} y1={-3} y2={-3} stroke={k.color} strokeWidth="2.4" strokeDasharray={k.certeza === "inferida" ? "7,5" : "none"} />
-                    <text x={42} style={{ fontSize: 10, fill: T.text2 }}>{k.nombre} — {(Vista3D.TIPOS[k.tipo] || "").toLowerCase()}, {k.certeza}</text>
+                    <text x={42} style={{ fontSize: 11, fill: T.text2 }}>{k.nombre} — {(Vista3D.TIPOS[k.tipo] || "").toLowerCase()}, {k.certeza}</text>
                   </g>))}
               </g>
             </svg>
