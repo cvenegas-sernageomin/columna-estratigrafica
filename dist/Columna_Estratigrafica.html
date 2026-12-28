@@ -187,7 +187,7 @@
     <div class="pt-marca">Editor de campo</div>
     <div class="pt-nombre"><span>Columna</span> <i>Estratigráfica</i></div>
     <div class="pt-lema">Del afloramiento al papel, capa por capa</div>
-    <span class="pt-ver">v5.6</span>
+    <span class="pt-ver">v5.7</span>
   </div>
   <div class="pt-dato"><b>¿Sabías que…?</b><span id="pt-dato-texto">Las unidades se ingresan de base a techo, en el mismo orden en que se depositaron.</span></div>
   <svg class="pt-escena" viewBox="0 0 300 300" preserveAspectRatio="xMidYMax slice" aria-hidden="true" focusable="false">
@@ -1294,8 +1294,34 @@ var Vista3D = {
       this.girar(); this.despejar(); c.r.render(c.scene, c.cam);
     });
   },
-  /** los postes miran siempre a la cámara, girando sobre su eje vertical */
-  girar() { const c = this.c; for (const p of c.postes) p.rotation.z = Math.atan2(c.cam.position.y - p.position.y, c.cam.position.x - p.position.x) + Math.PI / 2; },
+  /** los postes miran siempre a la cámara, girando sobre su eje vertical; el metraje solo se muestra si se alcanza a leer */
+  girar() {
+    const c = this.c, pxkm = this.$("v3d").clientHeight / (2 * Math.tan(c.cam.fov * Math.PI / 360));
+    for (const p of c.postes) {
+      p.rotation.z = Math.atan2(c.cam.position.y - p.position.y, c.cam.position.x - p.position.x) + Math.PI / 2;
+      const r = p.children[0];
+      if (r) r.visible = r.userData.letra * pxkm / Math.hypot(c.cam.position.x - p.position.x, c.cam.position.y - p.position.y, c.cam.position.z - p.position.z * this.op.ve) >= 7;
+    }
+  },
+  /** metraje a la derecha de un sondaje: profundidad desde la boca (H metros reales, dibujados con alto h; w = media anchura, en km) */
+  regla(H, h, w) {
+    const T = this.T, k = Math.min(20, 2048 / H), an = 120, m = 24, alto = Math.round(H * k), cv = document.createElement("canvas");
+    cv.width = an; cv.height = alto + 2 * m;
+    const x = cv.getContext("2d"), paso = H > 60 ? 10 : H > 15 ? 5 : H > 6 ? 2 : 1, marcas = [];
+    for (let d = 0; d < H - paso * 0.4; d += paso) marcas.push(d);
+    marcas.push(H);
+    x.strokeStyle = "#fff"; x.fillStyle = "#fff"; x.lineWidth = 3; x.font = "bold 30px sans-serif"; x.textBaseline = "middle"; x.shadowColor = "#000"; x.shadowBlur = 6;
+    x.beginPath(); x.moveTo(3, m); x.lineTo(3, m + alto);
+    for (const d of marcas) { const y = m + (d / H) * alto; x.moveTo(3, y); x.lineTo(20, y); }
+    x.stroke();
+    for (const d of marcas) { const t = `${this.n(d, d % 1 ? 1 : 0)} m`, y = m + (d / H) * alto; x.fillText(t, 26, y); x.fillText(t, 26, y); }
+    const u = h / 1000 / alto, z1 = h / 1000 + m * u, z0 = -m * u, g = new T.BufferGeometry();
+    g.setAttribute("position", new T.Float32BufferAttribute([w, 0, z0, w + an * u, 0, z0, w + an * u, 0, z1, w, 0, z1], 3));
+    g.setAttribute("uv", new T.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1], 2)); g.setIndex([0, 1, 2, 0, 2, 3]);
+    const r = new T.Mesh(g, new T.MeshBasicMaterial({ map: this.tex(cv), side: T.DoubleSide, transparent: true, depthTest: false }));
+    r.renderOrder = 3; r.userData.letra = 30 * u;
+    return r;
+  },
   /** rótulos encimados: quedan los de mayor prioridad (columnas, correlaciones, planos); los puntos no se ocultan */
   despejar() {
     const c = this.c, e = this.$("v3d"), W = e.clientWidth, H = e.clientHeight, v = new this.T.Vector3(), puestos = [];
@@ -1433,7 +1459,8 @@ var Vista3D = {
     c.g.relieve.add(m.malla); this.alfa();
     const e = m.ext / 1000; c.cam.near = e * 0.004; c.cam.far = e * 40; c.cam.updateProjectionMatrix(); c.controls.minDistance = e * 0.02; c.controls.maxDistance = e * 8;
   },
-  alfa() { const q = this.m && this.m.malla; if (!q) return; const a = this.op.alfa; q.material.transparent = a < 1; q.material.opacity = a; q.material.depthWrite = a >= 1; q.material.needsUpdate = true; },
+  opac() { return this.enterrados ? this.op.alfaS ?? 0.35 : this.op.alfa; },
+  alfa() { const q = this.m && this.m.malla; if (!q) return; const a = this.opac(); q.renderOrder = this.enterrados ? 1 : 0; q.material.transparent = a < 1; q.material.opacity = a; q.material.depthWrite = a >= 1; q.material.needsUpdate = true; },
 
   async pintar(viejo) {
     const m = this.m, k = this.op.tex;
@@ -1505,13 +1532,13 @@ var Vista3D = {
     // ampliación automática: la primera que hace visible la columna más corta
     const H = Math.min(...cs.filter((c) => c.ok && c.H > 0).map((c) => c.H));
     this.amp = this.op.amp || (isFinite(H) ? [1, 2, 5, 10, 20].find((k) => H * k >= m.ext * 0.09) || 20 : 1);
-    // sondajes: cuelgan desde la boca, a su cota; todos se suben lo mismo para quedar a la vista sobre el relieve
+    // sondajes: bajo el relieve, con la boca en la superficie; el terreno se hace translúcido para verlos
     const so = cs.filter((c) => c.ok && c.sondaje && c.H > 0);
     if (so.length) {
       for (const c of so) { const k = parseFloat(c.meta.cotaBoca); c.boca = isFinite(k) ? k : c.zt; }
-      const alza = Math.max(...so.map((c) => c.H)) * this.amp + Math.max(0, ...so.map((c) => c.zt - c.boca));
-      for (const c of so) { c.b[2] = c.boca - c.H; c.dz = alza + c.H - c.H * this.amp; }
+      for (const c of so) { c.b[2] = c.boca - c.H; c.dz = c.zt - c.b[2] - c.H * this.amp; }
     }
+    this.enterrados = so.length > 0; this.alfa();
     this.cols = cs;
   },
   enLadera(c) { return this.op.modo === "ladera" && !!c.lad; },
@@ -1562,6 +1589,7 @@ var Vista3D = {
         g.setAttribute("position", new T.Float32BufferAttribute([-w, 0, 0, w, 0, 0, w, 0, h / 1000, -w, 0, h / 1000], 3));
         g.setAttribute("uv", new T.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1], 2)); g.setIndex([0, 1, 2, 0, 2, 3]);
         me = new T.Mesh(g, mat()); me.position.set(...this.K([c.b[0], c.b[1], c.b[2] + c.dz])); G.add(me); c3.postes.push(me);
+        if (c.sondaje) me.add(this.regla(c.H, h, w));
         G.add(this.rotulo(c.nombre, [c.b[0], c.b[1], c.b[2] + c.dz + h], { color: nom, arriba: true }));
       }
       me.userData.col = c;
@@ -1916,7 +1944,7 @@ var Vista3D = {
   },
   /** columna y altura tocadas: sobre la columna o, si es muy angosta, el contacto a menos de 26 px */
   tocada(e) {
-    const mal = this.m.malla, hs = this.rayo(e, [...this.c.g.cols.children.filter((o) => o.userData.col), ...(this.op.alfa > 0.05 ? [mal] : [])]);
+    const mal = this.m.malla, hs = this.rayo(e, [...this.c.g.cols.children.filter((o) => o.userData.col), ...(this.opac() > 0.05 && !this.enterrados ? [mal] : [])]);
     const h = hs[0] && hs[0].object !== mal ? hs[0] : hs[1] && hs[1].object !== mal && hs[1].distance < hs[0].distance * 1.01 ? hs[1] : null;
     if (h) return { c: h.object.userData.col, h: h.uv.y * h.object.userData.col.H };
     const T = this.T, r = this.$("v3cv").getBoundingClientRect(); let mejor = null;
@@ -2053,16 +2081,16 @@ var Vista3D = {
       ${cru.map((q) => `<small class="av">⚠ «${e(q.a.nombre)}» y «${e(q.b.nombre)}» se cruzan entre ${e(q.cols.map((i) => cs.find((c) => c.id === i).nombre).join(" y "))}: revisa los contactos. Entre correlaciones de distinto tipo puede ser válido (límites diacrónicos).</small>`).join("")}
       <label><input type="checkbox" data-a="relleno" ${o.relleno ? "checked" : ""}> Rellenar entre correlaciones</label><button class="ancho" data-a="panel2d">⇌ Ver en panel 2D</button>`;
     const p = Dem3D.propio;
-    const rel = `${this.seg("tex", o.tex, [["cota", "Cotas"], ["sat", "Satélite"]])}
-      <div class="r"><span>Exageración vertical</span><b id="rve">${this.n(o.ve, 1)}×</b></div><input type="range" data-r="ve" min="1" max="5" step="0.1" value="${o.ve}" aria-label="Exageración vertical">
-      <div class="r"><span>Opacidad</span><b id="ralfa">${this.n(o.alfa * 100)} %</b></div><input type="range" data-r="alfa" min="0" max="1" step="0.05" value="${o.alfa}" aria-label="Opacidad del relieve">
+    const rel = `<div class="r"><span>Exageración vertical</span><b id="rve">${this.n(o.ve, 1)}×</b></div><input type="range" data-r="ve" min="1" max="5" step="0.1" value="${o.ve}" aria-label="Exageración vertical">
+      <div class="r"><span>Opacidad</span><b id="ralfa">${this.n(this.opac() * 100)} %</b></div><input type="range" data-r="alfa" min="0" max="1" step="0.05" value="${this.opac()}" aria-label="Opacidad del relieve">
       <div class="r"><span>Terreno alrededor</span></div>${this.seg("margen", o.margen, [[1, "Justo"], [2, "Amplio"], [4, "Muy amplio"]])}
       <div class="sub">Relieve propio (GeoTIFF de dron o LiDAR)</div>
       ${p ? `<div class="r"><small>${e(p.nombre)} · ${this.n(p.res, 1)} m/píxel · cubre ${this.n((m ? m.propio : 0) * 100)} % de la vista</small><button data-a="demquitar">Quitar</button></div>${m && !m.propio ? '<small class="av">⚠ No cubre la zona de las columnas.</small>' : ""}${m && Math.abs(m.dif || 0) > 12 ? `<small class="av">⚠ Está ${this.n(Math.abs(m.dif))} m ${m.dif > 0 ? "más alto" : "más bajo"} que el relieve global: ${m.dif > 0 ? "revisa si sus cotas son elipsoidales y no sobre el nivel del mar" : "revisa la referencia vertical y las unidades del archivo"}.</small>` : ""}` : `<button class="ancho" data-a="demcargar">Cargar GeoTIFF…</button><small>El relieve global tiene unos 30 m por píxel: en columnas de pocas decenas de metros no ubica bien los contactos.</small>`}
       <div class="sub">Usar sin señal</div><div class="r"><button data-a="zona" ${m ? "" : "disabled"}>⬇ Descargar esta zona</button><button data-a="zonaborrar">Borrar lo guardado</button></div>`;
     b.innerHTML = `${this.seg("vista", "", [["obl", "Oblicua"], ["fre", "Frente"], ["pla", "Planta"]])}
+      ${this.seg("tex", o.tex, [["cota", "Relieve por cotas"], ["sat", "Imagen satelital"]])}
       ${this.seg("modo", o.modo, [["poste", "Poste vertical"], ["ladera", "Sobre la ladera"]])}
-      ${o.modo === "poste" ? `<div class="r"><span>Ampliación de la columna</span></div>${this.seg("amp", o.amp, [[0, "Auto"], [1, "1×"], [2, "2×"], [5, "5×"], [10, "10×"]])}<small>${cs.some((c) => c.sondaje) ? "Los sondajes cuelgan desde su boca y se dibujan levantados sobre el relieve para verlos. La profundidad se amplía; la diferencia de cota entre bocas, no." : "El poste muestra espesor estratigráfico: los contactos solo quedan a su cota real a 1× y con capas horizontales."}</small>` : ""}
+      ${o.modo === "poste" ? `<div class="r"><span>Ampliación de la columna</span></div>${this.seg("amp", o.amp, [[0, "Auto"], [1, "1×"], [2, "2×"], [5, "5×"], [10, "10×"]])}<small>${cs.some((c) => c.sondaje) ? "Los sondajes van bajo el relieve, con la boca en la superficie; la opacidad del terreno se ajusta en «Relieve». La profundidad se amplía." : "El poste muestra espesor estratigráfico: los contactos solo quedan a su cota real a 1× y con capas horizontales."}</small>` : ""}
       ${this.sec("col", `Columnas (${cs.length})`, cols + (this.lejos ? `<small class="av">⚠ ${this.lejos} columna(s) a más de 40 km no se muestran.</small>` : ""))}
       ${this.sec("corr", `Correlaciones (${x.correlaciones.length})`, corr)}${this.sec("pl", `Planos (${pl.length})`, planos)}${this.sec("fa", `Fallas (${x.fallas.length})`, this.panelFallas(x.fallas))}${this.sec("rel", "Relieve", rel)}
       <label><input type="checkbox" data-a="rotulos" ${o.rotulos ? "checked" : ""}> Rótulos de planos, fallas y correlaciones</label>
@@ -2080,7 +2108,7 @@ var Vista3D = {
     if (k === "rumbo") { this.girarPlano({ dir: (v + 90) % 360 }); return; }
     if (k === "manteo") { this.girarPlano({ dip: v }); return; }
     if (k === "ve" && this.c) { const c = this.c, d = c.controls.target.z * (v / this.op.ve - 1); this.op.ve = v; c.mundo.scale.z = v; c.controls.target.z += d; c.cam.position.z += d; c.controls.update(); this.$("rve").textContent = this.n(v, 1) + "×"; }
-    if (k === "alfa") { this.op.alfa = v; this.alfa(); this.$("ralfa").textContent = this.n(v * 100) + " %"; }
+    if (k === "alfa") { this.op[this.enterrados ? "alfaS" : "alfa"] = v; this.alfa(); this.$("ralfa").textContent = this.n(v * 100) + " %"; }
     this.pie(); this.guardarOp(); this.dibujar();
   },
   accion(d, el) {
@@ -9782,7 +9810,7 @@ function ColumnaEstratigrafica() {
         </div>
         <div style={{ fontSize: 12.5, color: "#D9B25C", borderLeft: `1px solid ${T.gold}`,
                       paddingLeft: 16, marginLeft: 6 }}>
-          Editor de campo · v5.6
+          Editor de campo · v5.7
         </div>
         <div style={{ flex: 1 }} />
         <div style={{ display: "flex", gap: 7, flexWrap: "wrap" }}>

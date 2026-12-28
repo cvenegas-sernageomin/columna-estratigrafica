@@ -41,5 +41,5 @@ Un solo repo en GitHub con dos ramas: **`fuente`** (código; aquí es `master` s
 Publicar = `.\build.ps1` → commit + push de la fuente en la raíz → `cd dist` → commit + `git push origin main`.
 Verificar con `curl` que `sw.js` publicado tenga el `columna-<timestamp>` del build.
 
-## Sondajes en 3D (v5.6)
+## Sondajes en 3D (v5.7: bajo el relieve translúcido)
 En `vista3d.js` las columnas con `meta.modo="sondaje"` cuelgan desde `cotaBoca`: `c.b[2]` sigue siendo la base real y `c.dz` es el alza solo de dibujo.
