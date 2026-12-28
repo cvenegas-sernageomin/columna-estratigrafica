@@ -140,6 +140,67 @@ const LITH = [
   ["marble",       "Mármol",                  "p-marble",  "coherent", "Metamórficas (por textura)"],
   ["hornfels",     "Cornubianita / Hornfels", "p-hornfels","coherent", "Metamórficas (por textura)"],
   ["serpentinite", "Serpentinita",            "p-serpent", "coherent", "Metamórficas (por textura)"],
+  // ── Sedimentos siliciclásticos (CDC) ──
+  ["clay", "Arcilla", "p-lclay", "clay", "Sedimentos siliciclásticos (CDC)"],
+  ["sand", "Arena", "p-lsand", "ms", "Sedimentos siliciclásticos (CDC)"],
+  ["mud", "Fango", "p-lmud", "silt", "Sedimentos siliciclásticos (CDC)"],
+  ["gravel", "Grava", "p-gravel", "cobble", "Sedimentos siliciclásticos (CDC)"],
+  ["silt", "Limo", "p-lsilt", "silt", "Sedimentos siliciclásticos (CDC)"],
+  ["boulders", "Sedimento megaclástico", "p-boulders", "cobble", "Sedimentos siliciclásticos (CDC)"],
+  ["gb_sed_det_54", "Sedimento siliciclástico indiferenciado", "p-lindif", "ms", "Sedimentos siliciclásticos (CDC)"],
+  // ── Volcanosedimentos (CDC) ──
+  ["gb_sed_vsed_01", "Arcilla volcanosedimentaria", "p-nc-v-c", "clay", "Volcanosedimentos (CDC)"],
+  ["gb_sed_vsed_11", "Arena volcanosedimentaria", "p-nc-v-a", "ms", "Volcanosedimentos (CDC)"],
+  ["gb_sed_vsed_23", "Fango volcanosedimentario", "p-nc-v-f", "silt", "Volcanosedimentos (CDC)"],
+  ["gb_sed_vsed_28", "Grava volcanosedimentaria", "p-nc-v-g", "cobble", "Volcanosedimentos (CDC)"],
+  ["gb_sed_vsed_36", "Limo volcanosedimentario", "p-nc-v-l", "silt", "Volcanosedimentos (CDC)"],
+  ["gb_sed_vsed_46", "Volcanosedimento megaclástico", "p-nc-v-b", "cobble", "Volcanosedimentos (CDC)"],
+  ["gb_sed_vsed_54", "Depósito volcanosedimentario indiferenciado", "p-nc-v-i", "ms", "Volcanosedimentos (CDC)"],
+  // ── Sedimentos de carbonato (CDC) ──
+  ["gb_sed_carb_01", "Calcarena", "p-nc-c-a", "ms", "Sedimentos de carbonato (CDC)"],
+  ["gb_sed_carb_02", "Calcifango", "p-nc-c-f", "silt", "Sedimentos de carbonato (CDC)"],
+  ["gb_sed_carb_03", "Calcigrava", "p-nc-c-g", "cobble", "Sedimentos de carbonato (CDC)"],
+  ["gb_sed_carb_04", "Calcilimo", "p-nc-c-l", "silt", "Sedimentos de carbonato (CDC)"],
+  ["gb_sed_carb_11", "Sedimento de carbonato indiferenciado", "p-nc-c-i", "ms", "Sedimentos de carbonato (CDC)"],
+  // ── Sedimentos salinos no carbonatados (CDC) ──
+  ["gb_sed_sal_01", "Arena de anhidrita", "p-nc-s-a", "ms", "Sedimentos salinos no carbonatados (CDC)"],
+  ["gb_sed_sal_02", "Arena de halita", "p-nc-s-a", "ms", "Sedimentos salinos no carbonatados (CDC)"],
+  ["gb_sed_sal_03", "Arena de sulfato", "p-nc-s-a", "ms", "Sedimentos salinos no carbonatados (CDC)"],
+  ["gb_sed_sal_04", "Arena de yeso", "p-nc-s-a", "ms", "Sedimentos salinos no carbonatados (CDC)"],
+  ["gb_sed_sal_07", "Grava de halita", "p-nc-s-g", "cobble", "Sedimentos salinos no carbonatados (CDC)"],
+  ["gb_sed_sal_08", "Grava de sulfato", "p-nc-s-g", "cobble", "Sedimentos salinos no carbonatados (CDC)"],
+  ["gb_sed_sal_09", "Grava de yeso", "p-nc-s-g", "cobble", "Sedimentos salinos no carbonatados (CDC)"],
+  ["gb_sed_sal_10", "Limo de sulfato", "p-nc-s-l", "silt", "Sedimentos salinos no carbonatados (CDC)"],
+  ["gb_sed_sal_11", "Sedimento salino indiferenciado", "p-nc-s-i", "ms", "Sedimentos salinos no carbonatados (CDC)"],
+  // ── Sedimentos de fosfato (CDC) ──
+  ["gb_sed_fosf_01", "Arena de fosfato", "p-nc-p-a", "ms", "Sedimentos de fosfato (CDC)"],
+  ["gb_sed_fosf_02", "Fango de fosfato", "p-nc-p-f", "silt", "Sedimentos de fosfato (CDC)"],
+  ["gb_sed_fosf_03", "Grava de fosfato", "p-nc-p-g", "cobble", "Sedimentos de fosfato (CDC)"],
+  ["gb_sed_fosf_04", "Guano blanco", "p-nc-p-a", "ms", "Sedimentos de fosfato (CDC)"],
+  ["gb_sed_fosf_05", "Guano indiferenciado", "p-nc-p-i", "ms", "Sedimentos de fosfato (CDC)"],
+  ["gb_sed_fosf_06", "Guano rojo", "p-nc-p-a", "ms", "Sedimentos de fosfato (CDC)"],
+  ["gb_sed_fosf_07", "Limo de fosfato", "p-nc-p-l", "silt", "Sedimentos de fosfato (CDC)"],
+  ["gb_sed_fosf_14", "Sedimento de fosfato indiferenciado", "p-nc-p-i", "ms", "Sedimentos de fosfato (CDC)"],
+  // ── Sedimentos ricos en materia orgánica (CDC) ──
+  ["gb_sed_org_01", "Coorongita", "p-nc-o-o", "clay", "Sedimentos ricos en materia orgánica (CDC)"],
+  ["gb_sed_org_02", "Sapropel", "p-nc-o-o", "clay", "Sedimentos ricos en materia orgánica (CDC)"],
+  ["gb_sed_org_03", "Turba", "p-nc-o-o", "clay", "Sedimentos ricos en materia orgánica (CDC)"],
+  ["gb_sed_org_05", "Turba negra", "p-nc-o-o", "clay", "Sedimentos ricos en materia orgánica (CDC)"],
+  ["gb_sed_org_07", "Turba rubia", "p-nc-o-o", "clay", "Sedimentos ricos en materia orgánica (CDC)"],
+  ["gb_sed_org_09", "Sedimento orgánico indiferenciado", "p-nc-o-i", "ms", "Sedimentos ricos en materia orgánica (CDC)"],
+  // ── Sedimentos silíceos no clásticos (CDC) ──
+  ["gb_sed_sil_01", "Fango de diatomeas", "p-nc-x-f", "silt", "Sedimentos silíceos no clásticos (CDC)"],
+  ["gb_sed_sil_02", "Fango de espículas", "p-nc-x-f", "silt", "Sedimentos silíceos no clásticos (CDC)"],
+  ["gb_sed_sil_03", "Fango de radiolarios", "p-nc-x-f", "silt", "Sedimentos silíceos no clásticos (CDC)"],
+  ["gb_sed_sil_04", "Sedimento silíceo indiferenciado", "p-nc-x-i", "ms", "Sedimentos silíceos no clásticos (CDC)"],
+  // ── Sedimentos mixtos (CDC) ──
+  ["gb_sed_mix_01", "Sedimento margoso", "p-nc-m-i", "ms", "Sedimentos mixtos (CDC)"],
+  ["gb_sed_mix_02", "Sedimento mixto indiferenciado", "p-nc-m-i", "ms", "Sedimentos mixtos (CDC)"],
+  // ── Sedimentos de composición indeterminada (CDC) ──
+  ["gb_sed_ind_01", "Sedimento clástico de composición indeterminada", "p-nc-i-i", "ms", "Sedimentos de composición indeterminada (CDC)"],
+  ["gb_sed_ind_02", "Sedimento de composición indeterminada", "p-nc-i-i", "ms", "Sedimentos de composición indeterminada (CDC)"],
+  // ── Fuera de la norma CDC ──
+  ["fill", "Relleno antrópico", "p-fill", "cs", "Depósitos antrópicos"],
   // ── Cubierto / sin afloramiento ──
   ["covered",      "Tapado / cubierto (sin afloramiento)", "p-covered", "coherent", "Cubierto / sin afloramiento"],
 ];
@@ -1610,6 +1671,72 @@ function SvgDefs({ totalH, spx, pre = "" }) {
       </pattern>
 
       {/* ── Cubierto / sin afloramiento ── */}
+      {/* ── Sedimentos no consolidados (sueltos) ── */}
+      <pattern id="p-gravel" width="22" height="18" patternUnits="userSpaceOnUse">
+        <rect width="22" height="18" fill="#F3E6C4"/>
+        <ellipse cx="6" cy="5" rx="4.5" ry="3.2" fill="#FFF8E6" stroke="#7A5A20" strokeWidth=".9"/>
+        <ellipse cx="16" cy="12" rx="4.8" ry="3.6" fill="#FFF8E6" stroke="#7A5A20" strokeWidth=".9"/>
+        <circle cx="4" cy="14" r="2" fill="#FFF8E6" stroke="#7A5A20" strokeWidth=".8"/>
+        <circle cx="16" cy="3" r="1" fill="#7A5A20"/><circle cx="10" cy="11" r=".8" fill="#7A5A20"/>
+      </pattern>
+      <pattern id="p-boulders" width="34" height="28" patternUnits="userSpaceOnUse">
+        <rect width="34" height="28" fill="#EBDCB4"/>
+        <ellipse cx="10" cy="9" rx="8" ry="6.5" fill="#FFF8E6" stroke="#6A4A14" strokeWidth="1.1"/>
+        <ellipse cx="25" cy="20" rx="7.5" ry="6" fill="#FFF8E6" stroke="#6A4A14" strokeWidth="1.1"/>
+        <circle cx="27" cy="6" r="2.4" fill="#FFF8E6" stroke="#6A4A14" strokeWidth=".8"/>
+        <circle cx="8" cy="22" r="2.8" fill="#FFF8E6" stroke="#6A4A14" strokeWidth=".8"/>
+      </pattern>
+      <pattern id="p-lsand" width="10" height="10" patternUnits="userSpaceOnUse">
+        <rect width="10" height="10" fill="#FBEDB4"/>
+        <circle cx="2" cy="2" r=".8" fill="#9A7418"/><circle cx="7" cy="5" r=".8" fill="#9A7418"/>
+        <circle cx="3" cy="8" r=".8" fill="#9A7418"/>
+      </pattern>
+      <pattern id="p-lsilt" width="12" height="8" patternUnits="userSpaceOnUse">
+        <rect width="12" height="8" fill="#E6D9B8"/>
+        <line x1="1" y1="2" x2="6" y2="2" stroke="#7A6238" strokeWidth=".8"/>
+        <circle cx="9" cy="2" r=".7" fill="#7A6238"/><circle cx="3" cy="6" r=".7" fill="#7A6238"/>
+        <line x1="6" y1="6" x2="11" y2="6" stroke="#7A6238" strokeWidth=".8"/>
+      </pattern>
+      <pattern id="p-lclay" width="14" height="5" patternUnits="userSpaceOnUse">
+        <rect width="14" height="5" fill="#C9D0C4"/>
+        <line x1="1" y1="2.5" x2="10" y2="2.5" stroke="#4E6456" strokeWidth=".8"/>
+      </pattern>
+      {/* Clases CDC no siliciclásticas (no consolidadas) */}
+      <pattern id="p-nc-c-a" width="24" height="24" patternUnits="userSpaceOnUse"><rect width="24" height="24" fill="#CFE0EE"/><circle cx="4" cy="5" r="0.9" fill="#4A4034" stroke="#4A4034" strokeWidth=".8"/><circle cx="13" cy="12" r="0.9" fill="#4A4034" stroke="#4A4034" strokeWidth=".8"/><circle cx="19" cy="4" r="0.9" fill="#4A4034" stroke="#4A4034" strokeWidth=".8"/><circle cx="6" cy="18" r="0.9" fill="#4A4034" stroke="#4A4034" strokeWidth=".8"/><path d="M13,7 h9 M17.5,7 v5" fill="none" stroke="#4A4034" strokeWidth=".8"/></pattern>
+      <pattern id="p-nc-c-f" width="24" height="24" patternUnits="userSpaceOnUse"><rect width="24" height="24" fill="#CFE0EE"/><path d="M2,6 h7 M13,17 h7" fill="none" stroke="#4A4034" strokeWidth=".8"/><circle cx="16" cy="6" r="0.7" fill="#4A4034" stroke="#4A4034" strokeWidth=".8"/><circle cx="5" cy="17" r="0.7" fill="#4A4034" stroke="#4A4034" strokeWidth=".8"/><path d="M13,7 h9 M17.5,7 v5" fill="none" stroke="#4A4034" strokeWidth=".8"/></pattern>
+      <pattern id="p-nc-c-g" width="24" height="24" patternUnits="userSpaceOnUse"><rect width="24" height="24" fill="#CFE0EE"/><circle cx="6" cy="6" r="3.6" fill="none" stroke="#4A4034" strokeWidth=".8"/><circle cx="17" cy="16" r="4" fill="none" stroke="#4A4034" strokeWidth=".8"/><path d="M13,7 h9 M17.5,7 v5" fill="none" stroke="#4A4034" strokeWidth=".8"/></pattern>
+      <pattern id="p-nc-c-i" width="24" height="24" patternUnits="userSpaceOnUse"><rect width="24" height="24" fill="#CFE0EE"/><circle cx="5" cy="5" r="0.8" fill="#4A4034" stroke="#4A4034" strokeWidth=".8"/><circle cx="17" cy="17" r="0.8" fill="#4A4034" stroke="#4A4034" strokeWidth=".8"/><path d="M13,7 h9 M17.5,7 v5" fill="none" stroke="#4A4034" strokeWidth=".8"/></pattern>
+      <pattern id="p-nc-c-l" width="24" height="24" patternUnits="userSpaceOnUse"><rect width="24" height="24" fill="#CFE0EE"/><path d="M2,6 h5 M13,17 h5" fill="none" stroke="#4A4034" strokeWidth=".8"/><circle cx="16" cy="5" r="0.7" fill="#4A4034" stroke="#4A4034" strokeWidth=".8"/><path d="M13,7 h9 M17.5,7 v5" fill="none" stroke="#4A4034" strokeWidth=".8"/></pattern>
+      <pattern id="p-nc-i-i" width="24" height="24" patternUnits="userSpaceOnUse"><rect width="24" height="24" fill="#E4E0D8"/><circle cx="5" cy="5" r="0.8" fill="#4A4034" stroke="#4A4034" strokeWidth=".8"/><circle cx="17" cy="17" r="0.8" fill="#4A4034" stroke="#4A4034" strokeWidth=".8"/><path d="M16,8 q2,-3 4,0 q0,2 -2,3 v1" fill="none" stroke="#4A4034" strokeWidth=".8"/></pattern>
+      <pattern id="p-nc-m-i" width="24" height="24" patternUnits="userSpaceOnUse"><rect width="24" height="24" fill="#DCE0D2"/><circle cx="5" cy="5" r="0.8" fill="#4A4034" stroke="#4A4034" strokeWidth=".8"/><circle cx="17" cy="17" r="0.8" fill="#4A4034" stroke="#4A4034" strokeWidth=".8"/><path d="M15,6 l6,6" fill="none" stroke="#4A4034" strokeWidth=".8"/></pattern>
+      <pattern id="p-nc-o-i" width="24" height="24" patternUnits="userSpaceOnUse"><rect width="24" height="24" fill="#B9AC98"/><circle cx="5" cy="5" r="0.8" fill="#4A4034" stroke="#4A4034" strokeWidth=".8"/><circle cx="17" cy="17" r="0.8" fill="#4A4034" stroke="#4A4034" strokeWidth=".8"/><rect x="14" y="8" width="7" height="2.4" fill="#2B241C"/></pattern>
+      <pattern id="p-nc-o-o" width="24" height="24" patternUnits="userSpaceOnUse"><rect width="24" height="24" fill="#B9AC98"/><path d="M2,7 h8 M12,18 h8" fill="none" stroke="#4A4034" strokeWidth=".8"/><rect x="3" y="15" width="6" height="2" fill="#2B241C"/><rect x="14" y="8" width="7" height="2.4" fill="#2B241C"/></pattern>
+      <pattern id="p-nc-p-a" width="24" height="24" patternUnits="userSpaceOnUse"><rect width="24" height="24" fill="#D6E8C8"/><circle cx="4" cy="5" r="0.9" fill="#4A4034" stroke="#4A4034" strokeWidth=".8"/><circle cx="13" cy="12" r="0.9" fill="#4A4034" stroke="#4A4034" strokeWidth=".8"/><circle cx="19" cy="4" r="0.9" fill="#4A4034" stroke="#4A4034" strokeWidth=".8"/><circle cx="6" cy="18" r="0.9" fill="#4A4034" stroke="#4A4034" strokeWidth=".8"/><circle cx="18" cy="9" r="2" fill="#4A4034" stroke="#4A4034" strokeWidth=".8"/></pattern>
+      <pattern id="p-nc-p-f" width="24" height="24" patternUnits="userSpaceOnUse"><rect width="24" height="24" fill="#D6E8C8"/><path d="M2,6 h7 M13,17 h7" fill="none" stroke="#4A4034" strokeWidth=".8"/><circle cx="16" cy="6" r="0.7" fill="#4A4034" stroke="#4A4034" strokeWidth=".8"/><circle cx="5" cy="17" r="0.7" fill="#4A4034" stroke="#4A4034" strokeWidth=".8"/><circle cx="18" cy="9" r="2" fill="#4A4034" stroke="#4A4034" strokeWidth=".8"/></pattern>
+      <pattern id="p-nc-p-g" width="24" height="24" patternUnits="userSpaceOnUse"><rect width="24" height="24" fill="#D6E8C8"/><circle cx="6" cy="6" r="3.6" fill="none" stroke="#4A4034" strokeWidth=".8"/><circle cx="17" cy="16" r="4" fill="none" stroke="#4A4034" strokeWidth=".8"/><circle cx="18" cy="9" r="2" fill="#4A4034" stroke="#4A4034" strokeWidth=".8"/></pattern>
+      <pattern id="p-nc-p-i" width="24" height="24" patternUnits="userSpaceOnUse"><rect width="24" height="24" fill="#D6E8C8"/><circle cx="5" cy="5" r="0.8" fill="#4A4034" stroke="#4A4034" strokeWidth=".8"/><circle cx="17" cy="17" r="0.8" fill="#4A4034" stroke="#4A4034" strokeWidth=".8"/><circle cx="18" cy="9" r="2" fill="#4A4034" stroke="#4A4034" strokeWidth=".8"/></pattern>
+      <pattern id="p-nc-p-l" width="24" height="24" patternUnits="userSpaceOnUse"><rect width="24" height="24" fill="#D6E8C8"/><path d="M2,6 h5 M13,17 h5" fill="none" stroke="#4A4034" strokeWidth=".8"/><circle cx="16" cy="5" r="0.7" fill="#4A4034" stroke="#4A4034" strokeWidth=".8"/><circle cx="18" cy="9" r="2" fill="#4A4034" stroke="#4A4034" strokeWidth=".8"/></pattern>
+      <pattern id="p-nc-s-a" width="24" height="24" patternUnits="userSpaceOnUse"><rect width="24" height="24" fill="#F4D9E6"/><circle cx="4" cy="5" r="0.9" fill="#4A4034" stroke="#4A4034" strokeWidth=".8"/><circle cx="13" cy="12" r="0.9" fill="#4A4034" stroke="#4A4034" strokeWidth=".8"/><circle cx="19" cy="4" r="0.9" fill="#4A4034" stroke="#4A4034" strokeWidth=".8"/><circle cx="6" cy="18" r="0.9" fill="#4A4034" stroke="#4A4034" strokeWidth=".8"/><path d="M15,9 h6 M18,6 v6" fill="none" stroke="#4A4034" strokeWidth=".8"/></pattern>
+      <pattern id="p-nc-s-g" width="24" height="24" patternUnits="userSpaceOnUse"><rect width="24" height="24" fill="#F4D9E6"/><circle cx="6" cy="6" r="3.6" fill="none" stroke="#4A4034" strokeWidth=".8"/><circle cx="17" cy="16" r="4" fill="none" stroke="#4A4034" strokeWidth=".8"/><path d="M15,9 h6 M18,6 v6" fill="none" stroke="#4A4034" strokeWidth=".8"/></pattern>
+      <pattern id="p-nc-s-i" width="24" height="24" patternUnits="userSpaceOnUse"><rect width="24" height="24" fill="#F4D9E6"/><circle cx="5" cy="5" r="0.8" fill="#4A4034" stroke="#4A4034" strokeWidth=".8"/><circle cx="17" cy="17" r="0.8" fill="#4A4034" stroke="#4A4034" strokeWidth=".8"/><path d="M15,9 h6 M18,6 v6" fill="none" stroke="#4A4034" strokeWidth=".8"/></pattern>
+      <pattern id="p-nc-s-l" width="24" height="24" patternUnits="userSpaceOnUse"><rect width="24" height="24" fill="#F4D9E6"/><path d="M2,6 h5 M13,17 h5" fill="none" stroke="#4A4034" strokeWidth=".8"/><circle cx="16" cy="5" r="0.7" fill="#4A4034" stroke="#4A4034" strokeWidth=".8"/><path d="M15,9 h6 M18,6 v6" fill="none" stroke="#4A4034" strokeWidth=".8"/></pattern>
+      <pattern id="p-nc-v-a" width="24" height="24" patternUnits="userSpaceOnUse"><rect width="24" height="24" fill="#D9CBE3"/><circle cx="4" cy="5" r="0.9" fill="#4A4034" stroke="#4A4034" strokeWidth=".8"/><circle cx="13" cy="12" r="0.9" fill="#4A4034" stroke="#4A4034" strokeWidth=".8"/><circle cx="19" cy="4" r="0.9" fill="#4A4034" stroke="#4A4034" strokeWidth=".8"/><circle cx="6" cy="18" r="0.9" fill="#4A4034" stroke="#4A4034" strokeWidth=".8"/><path d="M16,8 l2,4 l2,-4" fill="none" stroke="#4A4034" strokeWidth=".8"/></pattern>
+      <pattern id="p-nc-v-b" width="24" height="24" patternUnits="userSpaceOnUse"><rect width="24" height="24" fill="#D9CBE3"/><circle cx="9" cy="9" r="7" fill="none" stroke="#4A4034" strokeWidth=".8"/><circle cx="18" cy="19" r="4" fill="none" stroke="#4A4034" strokeWidth=".8"/><path d="M16,8 l2,4 l2,-4" fill="none" stroke="#4A4034" strokeWidth=".8"/></pattern>
+      <pattern id="p-nc-v-c" width="24" height="24" patternUnits="userSpaceOnUse"><rect width="24" height="24" fill="#D9CBE3"/><path d="M2,6 h9 M12,17 h9" fill="none" stroke="#4A4034" strokeWidth=".8"/><path d="M16,8 l2,4 l2,-4" fill="none" stroke="#4A4034" strokeWidth=".8"/></pattern>
+      <pattern id="p-nc-v-f" width="24" height="24" patternUnits="userSpaceOnUse"><rect width="24" height="24" fill="#D9CBE3"/><path d="M2,6 h7 M13,17 h7" fill="none" stroke="#4A4034" strokeWidth=".8"/><circle cx="16" cy="6" r="0.7" fill="#4A4034" stroke="#4A4034" strokeWidth=".8"/><circle cx="5" cy="17" r="0.7" fill="#4A4034" stroke="#4A4034" strokeWidth=".8"/><path d="M16,8 l2,4 l2,-4" fill="none" stroke="#4A4034" strokeWidth=".8"/></pattern>
+      <pattern id="p-nc-v-g" width="24" height="24" patternUnits="userSpaceOnUse"><rect width="24" height="24" fill="#D9CBE3"/><circle cx="6" cy="6" r="3.6" fill="none" stroke="#4A4034" strokeWidth=".8"/><circle cx="17" cy="16" r="4" fill="none" stroke="#4A4034" strokeWidth=".8"/><path d="M16,8 l2,4 l2,-4" fill="none" stroke="#4A4034" strokeWidth=".8"/></pattern>
+      <pattern id="p-nc-v-i" width="24" height="24" patternUnits="userSpaceOnUse"><rect width="24" height="24" fill="#D9CBE3"/><circle cx="5" cy="5" r="0.8" fill="#4A4034" stroke="#4A4034" strokeWidth=".8"/><circle cx="17" cy="17" r="0.8" fill="#4A4034" stroke="#4A4034" strokeWidth=".8"/><path d="M16,8 l2,4 l2,-4" fill="none" stroke="#4A4034" strokeWidth=".8"/></pattern>
+      <pattern id="p-nc-v-l" width="24" height="24" patternUnits="userSpaceOnUse"><rect width="24" height="24" fill="#D9CBE3"/><path d="M2,6 h5 M13,17 h5" fill="none" stroke="#4A4034" strokeWidth=".8"/><circle cx="16" cy="5" r="0.7" fill="#4A4034" stroke="#4A4034" strokeWidth=".8"/><path d="M16,8 l2,4 l2,-4" fill="none" stroke="#4A4034" strokeWidth=".8"/></pattern>
+      <pattern id="p-nc-x-f" width="24" height="24" patternUnits="userSpaceOnUse"><rect width="24" height="24" fill="#F2E3D0"/><path d="M2,6 h7 M13,17 h7" fill="none" stroke="#4A4034" strokeWidth=".8"/><circle cx="16" cy="6" r="0.7" fill="#4A4034" stroke="#4A4034" strokeWidth=".8"/><circle cx="5" cy="17" r="0.7" fill="#4A4034" stroke="#4A4034" strokeWidth=".8"/><path d="M15,11 l3,-5 l3,5 z" fill="none" stroke="#4A4034" strokeWidth=".8"/></pattern>
+      <pattern id="p-nc-x-i" width="24" height="24" patternUnits="userSpaceOnUse"><rect width="24" height="24" fill="#F2E3D0"/><circle cx="5" cy="5" r="0.8" fill="#4A4034" stroke="#4A4034" strokeWidth=".8"/><circle cx="17" cy="17" r="0.8" fill="#4A4034" stroke="#4A4034" strokeWidth=".8"/><path d="M15,11 l3,-5 l3,5 z" fill="none" stroke="#4A4034" strokeWidth=".8"/></pattern>
+      <pattern id="p-lmud" width="12" height="8" patternUnits="userSpaceOnUse"><rect width="12" height="8" fill="#D5CFB8"/><line x1="1" y1="2" x2="8" y2="2" stroke="#63603F" strokeWidth=".8"/><circle cx="10" cy="6" r=".7" fill="#63603F"/></pattern>
+      <pattern id="p-lindif" width="10" height="10" patternUnits="userSpaceOnUse"><rect width="10" height="10" fill="#EDE7D6"/><circle cx="3" cy="3" r=".7" fill="#777060"/></pattern>
+      <pattern id="p-fill" width="18" height="16" patternUnits="userSpaceOnUse">
+        <rect width="18" height="16" fill="#D9D5D0"/>
+        <path d="M2,3 l5,2 l-3,3 z M11,9 l5,-1 l-1,5 z M13,1 l3,3" fill="none" stroke="#55504A" strokeWidth=".9"/>
+        <circle cx="4" cy="13" r="1" fill="#55504A"/>
+      </pattern>
+
       <pattern id="p-covered" width="10" height="10" patternUnits="userSpaceOnUse">
         <rect width="10" height="10" fill="#E6E1D6"/>
         <line x1="-5" y1="5" x2="5" y2="-5" stroke="#9C9080" strokeWidth="1.1"/>

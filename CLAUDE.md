@@ -17,6 +17,9 @@ Ficha en memoria: `proyecto-columna-estratigrafica`.
 - Versión: `$version` en `build.ps1` (reemplaza `__VERSION__` en portada y barra). Portada en `src/portada.html`; `?sinportada` la omite en pruebas.
 - PDF: `#printarea` es lo único con `display` al imprimir; probar que no salgan hojas en blanco.
 
+## Sedimentos no litificados (v5.3)
+- Términos de las listas `__simplificado.csv` del CDC 2016 (`GB_SED_*NOLITIF`), agrupados por clase; `fill` (relleno antrópico) está fuera de la norma. Los `id` `gravel`, `sand`, `silt`, `clay`, `mud`, `boulders` son la clase siliciclástica: no cambiarlos (columnas guardadas). `findL` cae en `LITH[2]`: agregar litologías al final, antes de `covered`.
+
 ## Proyecto, correlaciones y 3D (v5)
 - Proyecto = varias columnas + `ext {correlaciones, planos, fallas, vista}`. IndexedDB `columna-estratigrafica`/`estado`: claves `proyecto`, `col:<id>`, `demPropio`; `actual` es la de v4.5 (se migra y no se borra).
 - **`uid` de unidad es permanente** (el `id` se regenera al abrir). Una correlación guarda `{uid, lado}` por columna, nunca una altura. Toda unidad nueva o importada necesita `uid`.
