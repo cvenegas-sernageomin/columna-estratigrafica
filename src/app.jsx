@@ -1793,6 +1793,13 @@ function SvgDefs({ totalH, spx, pre = "" }) {
 // La columna litológica está fija en CX; las pistas se apilan hacia ambos lados y solo
 // aparecen las que tienen datos. El `viewBox` parte en x0 (puede ser negativo).
 const ALTO_LINEA = 14, LEY_COLS = 3, LEY_FILA = 20;
+// Ancho real de un rótulo de la leyenda (11 px, la misma letra de la página)
+let ctxLeyenda;
+const anchoLeyenda = t => {
+  ctxLeyenda = ctxLeyenda || document.createElement("canvas").getContext("2d");
+  ctxLeyenda.font = `11px ${getComputedStyle(document.body).fontFamily}`;
+  return ctxLeyenda.measureText(t).width;
+};
 function pistas(units, samples) {
   const con = f => units.some(f), P = {};
   let x = CX - 6;
@@ -2341,9 +2348,12 @@ function ColumnaEstratigrafica() {
     ["Muestras", SAMPLE_TYPES.filter(t => samples.some(s => s.type === t[0]))
       .map(t => [t[0], <circle cx={14} cy={8} r="4.5" fill={t[2]} />, t[1]])],
   ].filter(b => b[1].length).map(([titulo, items]) => {
+    // Menos columnas si el nombre más largo no cabe (38 px de ícono + 12 de aire)
+    const max = Math.max(...items.map(i => anchoLeyenda(i[2])));
+    const cols = Math.max(1, Math.min(LEY_COLS, Math.floor((P.W - 20) / (38 + max + 12))));
     const y = legCur;
-    legCur += 12 + Math.ceil(items.length / LEY_COLS) * LEY_FILA + 18;
-    return { titulo, items, y };
+    legCur += 12 + Math.ceil(items.length / cols) * LEY_FILA + 18;
+    return { titulo, items, y, cols };
   });
   const legH = 30 + legCur;
   const svgH     = MT + altoCol + legH;
@@ -3965,14 +3975,14 @@ function ColumnaEstratigrafica() {
                   );
                 })}
 
-                {/* LEYENDA: ancho completo, tres columnas */}
+                {/* LEYENDA: ancho completo, hasta tres columnas según el nombre más largo */}
                 <g transform={`translate(${P.x0 + 10},${MT + altoCol + 30})`}>
                   {leyenda.map(b => (
                     <g key={b.titulo} transform={`translate(0,${b.y})`}>
                       <text style={{ fontSize: 13, fontFamily: SERIF, fontWeight: 700, fill: T.text }}>{b.titulo}</text>
                       <line x1={0} y1={5} x2={svgW - 20} y2={5} stroke={T.border} strokeWidth="0.8" />
                       {b.items.map(([k, icono, texto], i) => (
-                        <g key={k} transform={`translate(${(i % LEY_COLS) * (svgW - 20) / LEY_COLS},${12 + Math.floor(i / LEY_COLS) * LEY_FILA})`}>
+                        <g key={k} transform={`translate(${(i % b.cols) * (svgW - 20) / b.cols},${12 + Math.floor(i / b.cols) * LEY_FILA})`}>
                           {icono}
                           <text x={38} y={12} style={{ fontSize: 11, fill: T.text2 }}>{texto}</text>
                         </g>))}
