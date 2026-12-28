@@ -42,6 +42,8 @@ const SPX_MIN = 2.5, SPX_MAX = 80, FIT_TARGET = 780;
 const AGW = 34, FMW = 34;     // pistas Edad y Formación / Miembro
 const SAW = 58;               // pista de muestras
 const CX  = 200, CW  = 140;   // columna litológica (posición fija; ver pistas())
+const CWS = 56;                // sondaje: registro angosto de ancho constante (el grano se lee en la trama)
+const NAPW = 70;               // sondaje: espacio para el rótulo del nivel de agua
 const STW = 40, BTW = 20, ITW = 34;   // estructuras, bioturbación (BI 0–6), icnofósiles
 const TXW = 440;              // ancho del texto (y las fotos) al costado
 const PHW = 80, PHH = 60;
@@ -1801,7 +1803,7 @@ const anchoLeyenda = t => {
   ctxLeyenda.font = `11px ${getComputedStyle(document.body).fontFamily}`;
   return ctxLeyenda.measureText(t).width;
 };
-function pistas(units, samples) {
+function pistas(units, samples, sondaje, conAgua) {
   const con = f => units.some(f), P = {};
   let x = CX - 6;
   if (samples.length) { P.muestras = x - SAW; x = P.muestras - 6; }
@@ -1809,7 +1811,7 @@ function pistas(units, samples) {
   if (con(u => (u.formation || "").trim())) x = P.fm = x - FMW;
   if (con(u => (u.age || "").trim()))       x = P.edad = x - AGW;
   P.x0 = x - 10;
-  let r = CX + CW;
+  let r = CX + (sondaje ? CWS + (conAgua ? NAPW : 0) : CW);
   const der = (k, w, hay) => { if (hay) { P[k] = r + 5; r = P[k] + w; } };
   der("estr", STW, con(u => (u.structSymbols || []).some(findS)));
   der("bi",   BTW, con(u => u.bioturbIndex != null));
@@ -1882,7 +1884,9 @@ function etiquetas(units, cumH, spx, P) {
 // La usan el editor, la textura del 3D y el panel de correlación. Dibuja desde
 // (CX, MT); `pre` distingue el recorte cuando hay varias columnas en la página.
 // ═══════════════════════════════════════════════════════════════
-function ColumnaLitologica({ units, spx, edgeStyle, pre = "" }) {
+function ColumnaLitologica({ units, spx, edgeStyle: borde, pre = "", sondaje = false }) {
+  const ancho = sondaje ? CWS : CW, edgeStyle = sondaje ? "straight" : borde;
+  const anchoG = g => sondaje ? CWS : CW * g;          // en sondaje el ancho no depende del grano
   const SPX = spx;
   let acc = 0;
   const cumH = units.map(u => { const c = acc; acc += u.thickness; return c; });
@@ -1891,17 +1895,17 @@ function ColumnaLitologica({ units, spx, edgeStyle, pre = "" }) {
   const tinta = { fill: "none", stroke: T.ink, strokeWidth: 1.1, strokeLinejoin: "round" };
   // x del borde derecho de una unidad a la altura y (la litología más saliente si es intercalada)
   const bordeEn = (u, i, y) => {
-    if (u.lithoId === "covered") return CX + CW * GRAIN[0][2];
+    if (u.lithoId === "covered") return CX + anchoG(GRAIN[0][2]);
     const w1 = findG(u.grainSize)[2], w2 = u.lithoId2 && u.lithoId2 !== u.lithoId ? findG(findL(u.lithoId2)[3])[2] : 0;
-    const x = CX + CW * Math.max(w1, w2);
+    const x = CX + anchoG(Math.max(w1, w2));
     return edgeStyle === "freehand" ? Math.min(x, CX + CW - EDGE_MARGIN) + (w2 ? 0 : ondaBorde(y, i + 1)) : x;
   };
   return (
     <>
         <g clipPath={`url(#${pre}colclip)`}>
-          <rect x={CX} y={MT} width={CW} height={totalH * SPX} fill="#FFFCF2" />
+          <rect x={CX} y={MT} width={ancho} height={totalH * SPX} fill="#FFFCF2" />
           {/* límites fango | arena | grava */}
-          {[0.22, 0.79].map(g => <line key={g} x1={CX + g * CW} x2={CX + g * CW} y1={MT} y2={MT + totalH * SPX}
+          {!sondaje && [0.22, 0.79].map(g => <line key={g} x1={CX + g * CW} x2={CX + g * CW} y1={MT} y2={MT + totalH * SPX}
             stroke={T.border} strokeWidth="0.7" strokeDasharray="1,4" />)}
           {units.map((u, i) => {
             const topY = yOf(cumH[i] + u.thickness);
@@ -1909,9 +1913,9 @@ function ColumnaLitologica({ units, spx, edgeStyle, pre = "" }) {
             const li   = findL(u.lithoId);
             const gi   = findG(u.grainSize);
             const isCov = u.lithoId === "covered";
-            const uw   = isCov ? CW * GRAIN[0][2] : CW * gi[2];
+            const uw   = anchoG(isCov ? GRAIN[0][2] : gi[2]);
             const hasInter = u.lithoId2 && u.lithoId2 !== u.lithoId;
-            const mw = hasInter ? Math.max(uw, CW * findG(findL(u.lithoId2)[3])[2]) : uw;
+            const mw = hasInter ? Math.max(uw, anchoG(findG(findL(u.lithoId2)[3])[2])) : uw;
             const modOverlays = (() => {
               const els = [];
               const maxCm = u.thickness * 100;
@@ -1983,7 +1987,7 @@ function ColumnaLitologica({ units, spx, edgeStyle, pre = "" }) {
             const li2    = findL(u.lithoId2);
             const ratio  = u.lithoRatio ?? 0.5;
             const uwA    = uw;
-            const uwB    = CW * findG(li2[3])[2];
+            const uwB    = anchoG(findG(li2[3])[2]);
             const fh = edgeStyle === "freehand";
             // Capas {isA, y (techo), h} en px: por rangos min–máx o por proporción.
             let layers;
@@ -2048,7 +2052,7 @@ function ColumnaLitologica({ units, spx, edgeStyle, pre = "" }) {
         })}
 
         {/* pista en gris; el perfil (eje, techo y base) en tinta */}
-        <rect x={CX} y={MT} width={CW} height={totalH * SPX} fill="none" stroke={T.text3} strokeWidth="0.6" />
+        <rect x={CX} y={MT} width={ancho} height={totalH * SPX} fill="none" stroke={T.text3} strokeWidth="0.6" />
         {units.length > 0 && (
           <path fill="none" stroke={T.ink} strokeWidth="1.6" strokeLinejoin="round"
             d={`M${bordeEn(units[units.length - 1], units.length - 1, MT)},${MT} H${CX} V${MT + totalH * SPX} H${bordeEn(units[0], 0, MT + totalH * SPX)}`} />)}
@@ -2218,13 +2222,14 @@ const nombreLito = u => findL(u.lithoId)[1]
 
 // Dibuja la columna litológica en un canvas (textura del 3D), con las mismas
 // tramas del editor. La proporción no representa el ancho de nada: es solo gráfica.
-async function texturaColumna(units, edgeStyle) {
+async function texturaColumna(units, edgeStyle, sondaje) {
+  const ancho = sondaje ? CWS : CW;
   const H = Geo3D.espesorTotal(units), alto = 700, div = document.createElement("div");
   const root = ReactDOM.createRoot(div);
   ReactDOM.flushSync(() => root.render(
-    <svg xmlns="http://www.w3.org/2000/svg" width={CW} height={alto} viewBox={`${CX} ${MT} ${CW} ${alto}`}>
+    <svg xmlns="http://www.w3.org/2000/svg" width={ancho} height={alto} viewBox={`${CX} ${MT} ${ancho} ${alto}`}>
       <SvgDefs totalH={H} spx={alto / H} />
-      <ColumnaLitologica units={units} spx={alto / H} edgeStyle={edgeStyle} />
+      <ColumnaLitologica units={units} spx={alto / H} edgeStyle={edgeStyle} sondaje={sondaje} />
     </svg>));
   const xml = new XMLSerializer().serializeToString(div.firstChild);
   root.unmount();
@@ -2232,7 +2237,7 @@ async function texturaColumna(units, edgeStyle) {
   await new Promise((ok, mal) => { img.onload = ok; img.onerror = () => mal(new Error("no se pudo dibujar la columna"));
     img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(xml); });
   const k = 2.8, cv = document.createElement("canvas");
-  cv.width = Math.round(CW * k); cv.height = Math.round(alto * k);
+  cv.width = Math.round(ancho * k); cv.height = Math.round(alto * k);
   const c = cv.getContext("2d");
   c.fillStyle = T.card; c.fillRect(0, 0, cv.width, cv.height);
   c.drawImage(img, 0, 0, cv.width, cv.height);
@@ -2354,7 +2359,7 @@ function ColumnaEstratigrafica() {
     });
   }, [esSondaje, totalH, samples]);
 
-  const P = pistas(units, samples), altoCol = totalH * SPX;
+  const P = pistas(units, samples, esSondaje, isFinite(napa)), altoCol = totalH * SPX;
   const cabecera = { fontSize: 10.5, fontWeight: 600, fill: T.text2 };
   // Leyenda: [título, [[clave, ícono, texto]]]; el alto sale de la cantidad de filas
   const trama = (p, op) => <rect width="28" height="15" fill={`url(#${p})`} fillOpacity={op} stroke={T.ink} strokeWidth=".7" />;
@@ -2824,7 +2829,7 @@ function ColumnaEstratigrafica() {
     cols: () => todas.map((c, i) => ({ ...c, nombre: nombreCol(c, i) })), activa: () => activeId,
     ext: () => ext, setExt, corrSel: () => corrSel, setCorrSel, tocar: tocarContacto, ubicar: ubicarPunto,
     aWgs: puntoWgs, aUtm: wgs84ToUtm, rumbo: parseRumbo, litologia: nombreLito,
-    textura: us => texturaColumna(us, edgeStyle), toast: showToast, idbGet, idbTx,
+    textura: (us, sond) => texturaColumna(us, edgeStyle, sond), toast: showToast, idbGet, idbTx,
     descargar: downloadBlob, kmz: (n, e) => downloadBlob(n, makeKmz(e)),
     cerrar: () => setModo(m => m === "3d" ? "" : m), panel2d: () => setModo("panel"),
   };
@@ -3816,6 +3821,7 @@ function ColumnaEstratigrafica() {
                   {esSondaje ? "Profundidad total" : "Espesor"} {totalH.toFixed(2)} m · {units.length} {units.length === 1 ? "unidad" : "unidades"}{metaUtm ? " · " + metaUtm : ""}</text>
 
                 {/* Escala granulométrica de Wentworth: rótulos verticales, uno por clase */}
+                {esSondaje ? <text x={CX + CWS / 2} y={MT - 8} textAnchor="middle" style={cabecera}>Registro</text> : (<>
                 <text x={CX + CW / 2} y={MT - 86} textAnchor="middle" style={cabecera}>Granulometría</text>
                 <text x={CX + CW * 0.505} y={MT - 72} textAnchor="middle" style={{ fontSize: 10, fill: T.text2 }}>arena</text>
                 <path d={`M${CX + CW * 0.22 + 2},${MT - 63} v-4 H${CX + CW * 0.79 - 2} v4`}
@@ -3834,6 +3840,7 @@ function ColumnaEstratigrafica() {
                     );
                   });
                 })()}
+                </>)}
 
                 {/* Encabezados: todos en la misma línea y con el mismo estilo */}
                 {[[P.edad, AGW, "Edad"], [P.fm, FMW, "Fm."], [P.muestras, SAW, "Muestras"],
@@ -3904,7 +3911,7 @@ function ColumnaEstratigrafica() {
                     })()}
                   </g>)}
 
-                <ColumnaLitologica units={units} spx={SPX} edgeStyle={edgeStyle} />
+                <ColumnaLitologica units={units} spx={SPX} edgeStyle={edgeStyle} sondaje={esSondaje} />
 
                 {/* Símbolos de estructuras. Gradación = triángulo de la altura del estrato;
                     si hay otros símbolos en la misma unidad, se reparten el ancho para no taparse. */}
@@ -3976,13 +3983,11 @@ function ColumnaEstratigrafica() {
 
                 {/* Nivel de agua medido en el sondaje */}
                 {isFinite(napa) && napa >= 0 && napa <= totalH && (
-                  <g>
-                    <line x1={CX} y1={MT + napa * SPX} x2={CX + CW} y2={MT + napa * SPX} stroke="#1565C0" strokeWidth="1.6" strokeDasharray="7 3" />
-                    <path d={`M${CX + CW - 15},${MT + napa * SPX - 9} h11 l-5.5,8 z`} fill="#1565C0" stroke="#fff" strokeWidth=".8" />
-                    <text x={CX + CW - 19} y={MT + napa * SPX - 4} textAnchor="end" style={{ fontSize: 10.5, fontWeight: 700,
-                      fill: "#0D47A1", stroke: "#fff", strokeWidth: 3, paintOrder: "stroke" }}>
-                      Agua {napa.toFixed(2)} m</text>
-                    {meta.napaFecha && <text x={CX + CW - 4} y={MT + napa * SPX + 12} textAnchor="end" style={{ fontSize: 10, fill: "#0D47A1", stroke: "#fff", strokeWidth: 3, paintOrder: "stroke" }}>{meta.napaFecha.split("-").reverse().join("-")}</text>}
+                  <g style={{ fill: "#0D47A1" }}>
+                    <line x1={CX - 3} y1={MT + napa * SPX} x2={CX + CWS + 8} y2={MT + napa * SPX} stroke="#1565C0" strokeWidth="1.8" strokeDasharray="7 3" />
+                    <path d={`M${CX + CWS + 8},${MT + napa * SPX - 9} h11 l-5.5,8 z`} fill="#1565C0" />
+                    <text x={CX + CWS + 22} y={MT + napa * SPX - 1} style={{ fontSize: 10.5, fontWeight: 700 }}>{napa.toFixed(2)} m</text>
+                    {meta.napaFecha && <text x={CX + CWS + 8} y={MT + napa * SPX + 12} style={{ fontSize: 9.5 }}>{meta.napaFecha.split("-").reverse().join("-")}</text>}
                   </g>)}
 
                 {/* Descripciones */}
@@ -4474,7 +4479,8 @@ function PanelCorrelacion({ cols, ext, setExt, corrSel, setCorrSel, tocar, edgeS
   const spx = Math.min(60, 560 / Math.max(1, zMax - zMin)) * v.zoom;
 
   const ARR = 62, IZQ = 74;
-  const W = Math.max(420, IZQ + (real ? kx * orden[orden.length - 1].s : PASO_COL * (orden.length - 1)) + CW + 90);
+  const todoSondaje = orden.length > 0 && orden.every(q => q.c.meta.modo === "sondaje"), AC = todoSondaje ? CWS : CW;
+  const W = Math.max(420, IZQ + (real ? kx * orden[orden.length - 1].s : PASO_COL * (orden.length - 1)) + AC + 90);
   const altoDib = (zMax - zMin) * spx, altoLey = 40 + corrs.length * 17, H = ARR + altoDib + 44 + altoLey;
   const X = i => IZQ + (real ? kx * orden[i].s : PASO_COL * i);
   const Y = z => ARR + (zMax - z) * spx;
@@ -4598,12 +4604,12 @@ function PanelCorrelacion({ cols, ext, setExt, corrSel, setCorrSel, tocar, edgeS
                 const q = corrs.map((k, j) => [k, pts[j][i], pts[j][i + 1]]).filter(t => t[1] && t[2]).sort((a, b) => a[1].h - b[1].h);
                 return q.slice(1).map((t, j) => { const b = q[j];
                   return <path key={`r${i}-${j}`} fill={b[0].color} fillOpacity="0.16"
-                    d={`M${X(i) + CW},${b[1].y} L${X(i + 1)},${b[2].y} L${X(i + 1)},${t[2].y} L${X(i) + CW},${t[1].y} Z`} />; });
+                    d={`M${X(i) + AC},${b[1].y} L${X(i + 1)},${b[2].y} L${X(i + 1)},${t[2].y} L${X(i) + AC},${t[1].y} Z`} />; });
               })}
               {corrs.map((k, j) => { const p = pts[j].filter(Boolean);
-                return p.slice(1).flatMap((b, q) => { const a = p[q], x1 = X(a.i) + CW, x2 = X(b.i);
+                return p.slice(1).flatMap((b, q) => { const a = p[q], x1 = X(a.i) + AC, x2 = X(b.i);
                   // se interrumpe 7 px a cada lado de las fallas que cruza
-                  const fx = []; for (let n = a.i; n < b.i; n++) cortes[n].forEach(c => fx.push(X(n) + CW + (X(n + 1) - X(n) - CW) * c.t));
+                  const fx = []; for (let n = a.i; n < b.i; n++) cortes[n].forEach(c => fx.push(X(n) + AC + (X(n + 1) - X(n) - AC) * c.t));
                   const tr = []; let s = x1; fx.sort((u, w) => u - w).forEach(x => { if (x - 7 > s) tr.push([s, x - 7]); s = Math.max(s, x + 7); }); if (s < x2) tr.push([s, x2]);
                   const ye = x => a.y + (b.y - a.y) * (x - x1) / (x2 - x1);
                   return tr.map(([u, w], n) => <line key={k.id + q + "-" + n} x1={u} y1={ye(u)} x2={w} y2={ye(w)} stroke={k.color}
@@ -4611,7 +4617,7 @@ function PanelCorrelacion({ cols, ext, setExt, corrSel, setCorrSel, tocar, edgeS
               })}
 
               {cortes.map((l, i) => l.map(({ f, t }) => {
-                const x = X(i) + CW + (X(i + 1) - X(i) - CW) * t;
+                const x = X(i) + AC + (X(i + 1) - X(i) - AC) * t;
                 return (
                   <g key={"f" + f.id + i}>
                     <line x1={x} x2={x} y1={ARR - 6} y2={ARR + altoDib + 8} stroke={f.color} strokeWidth="2.2"
@@ -4624,22 +4630,22 @@ function PanelCorrelacion({ cols, ext, setExt, corrSel, setCorrSel, tocar, edgeS
                 const yt = Y(z0[i] + c.H), alto = c.H * spx, pre = `corr${i}-`;
                 return (
                   <g key={c.id} opacity={bases[i] == null ? 0.75 : 1}>
-                    <clipPath id={`${pre}colclip`}><rect x={CX} y={MT} width={CW} height={alto} /></clipPath>
-                    <text x={X(i) + CW / 2} y={yt - 20} textAnchor="middle" style={{ fontSize: 13, fontFamily: SERIF,
+                    <clipPath id={`${pre}colclip`}><rect x={CX} y={MT} width={AC} height={alto} /></clipPath>
+                    <text x={X(i) + AC / 2} y={yt - 20} textAnchor="middle" style={{ fontSize: 13, fontFamily: SERIF,
                       fontWeight: 600, fill: T.text }}>{c.nombre.length > 32 ? c.nombre.slice(0, 31) + "…" : c.nombre}</text>
-                    <text x={X(i) + CW / 2} y={yt - 8} textAnchor="middle" style={{ fontSize: 11, fontFamily: MONO, fill: T.text2 }}>
+                    <text x={X(i) + AC / 2} y={yt - 8} textAnchor="middle" style={{ fontSize: 11, fontFamily: MONO, fill: T.text2 }}>
                       {c.H.toFixed(1)} m</text>
                     <g transform={`translate(${X(i) - CX},${yt - MT})`}>
-                      <ColumnaLitologica units={c.units} spx={spx} edgeStyle={edgeStyle} pre={pre} />
+                      <ColumnaLitologica units={c.units} spx={spx} edgeStyle={edgeStyle} pre={pre} sondaje={c.meta.modo === "sondaje"} />
                     </g>
                     {i < orden.length - 1 && ubicadas && (
-                      <text x={(X(i) + CW + X(i + 1)) / 2} y={ARR + altoDib + 24} textAnchor="middle"
+                      <text x={(X(i) + AC + X(i + 1)) / 2} y={ARR + altoDib + 24} textAnchor="middle"
                         style={{ fontSize: 11, fontFamily: MONO, fill: T.text2 }}>
                         ↔ {saltos[i] >= 1000 ? (saltos[i] / 1000).toFixed(2) + " km" : Math.round(saltos[i]) + " m"}</text>)}
                   </g>);
               })}
               {corrs.map((k, j) => pts[j].filter(Boolean).map(p => (
-                <line key={k.id + "t" + p.i} x1={X(p.i)} x2={X(p.i) + CW} y1={p.y} y2={p.y} stroke={k.color} strokeWidth="2" />)))}
+                <line key={k.id + "t" + p.i} x1={X(p.i)} x2={X(p.i) + AC} y1={p.y} y2={p.y} stroke={k.color} strokeWidth="2" />)))}
 
               <g data-ui="1">
                 {orden.map(({ c }, i) => Geo3D.contactos(c.units).map((q, j) => {
@@ -4649,8 +4655,8 @@ function PanelCorrelacion({ cols, ext, setExt, corrSel, setCorrSel, tocar, edgeS
                   return (
                     <g key={c.id + j} style={{ cursor: "pointer" }} role="button" aria-label={`Contacto a ${q.h.toFixed(2)} m en ${c.nombre}`}
                       onClick={() => tocar(c.id, { uid: q.uid, lado: q.lado })}>
-                      <rect x={X(i) - 24} y={y - mt} width={CW + 48} height={mt * 2} fill="transparent" />
-                      {[X(i) - 10, X(i) + CW + 10].map(x => <circle key={x} cx={x} cy={y} r={r}
+                      <rect x={X(i) - 24} y={y - mt} width={AC + 48} height={mt * 2} fill="transparent" />
+                      {[X(i) - 10, X(i) + AC + 10].map(x => <circle key={x} cx={x} cy={y} r={r}
                         fill={en ? en.color : T.card} stroke={en ? en.color : T.text3} strokeWidth="1.3" />)}
                     </g>);
                 }))}
