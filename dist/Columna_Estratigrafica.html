@@ -187,7 +187,7 @@
     <div class="pt-marca">Editor de campo</div>
     <div class="pt-nombre"><span>Columna</span> <i>Estratigráfica</i></div>
     <div class="pt-lema">Del afloramiento al papel, capa por capa</div>
-    <span class="pt-ver">v5.5</span>
+    <span class="pt-ver">v5.6</span>
   </div>
   <div class="pt-dato"><b>¿Sabías que…?</b><span id="pt-dato-texto">Las unidades se ingresan de base a techo, en el mismo orden en que se depositaron.</span></div>
   <svg class="pt-escena" viewBox="0 0 300 300" preserveAspectRatio="xMidYMax slice" aria-hidden="true" focusable="false">
@@ -1489,11 +1489,11 @@ var Vista3D = {
       c.avisos = [];
       const b = c.B && Geo3D.aXY(m.f, c.B.lat, c.B.lon), zb = b && this.zEn(b[0], b[1]);
       c.ok = zb != null; if (!c.ok) continue;
-      c.b = [b[0], b[1], zb]; c.cont = Geo3D.contactos(c.units);
-      const cota = parseFloat(c.meta.elevation);
+      c.b = [b[0], b[1], zb]; c.cont = Geo3D.contactos(c.units); c.dz = 0; c.sondaje = c.meta.modo === "sondaje"; c.zt = zb;
+      const cota = parseFloat(c.sondaje ? c.meta.cotaBoca : c.meta.elevation);
       if (isFinite(cota) && Math.abs(cota - zb) > 30) c.avisos.push(`La cota de la ficha (${this.n(cota)} m) difiere en ${this.n(Math.abs(cota - zb))} m de la del relieve (${this.n(zb)} m).`);
       const t = c.T && Geo3D.aXY(m.f, c.T.lat, c.T.lon);
-      c.lad = Geo3D.ladera(c.units, { base: b, techo: t, zEn: (x, y) => this.zEn(x, y), rumboDe: this.host.rumbo, paso: Math.max(3, m.cell) });
+      c.lad = c.sondaje ? null : Geo3D.ladera(c.units, { base: b, techo: t, zEn: (x, y) => this.zEn(x, y), rumboDe: this.host.rumbo, paso: Math.max(3, m.cell) });
       if (c.lad) c.avisos.push(...c.lad.avisos);
       const k = c.id, g = this.texs.get(k);
       if (c.H > 0 && (!g || g.u !== c.units)) {
@@ -1505,15 +1505,22 @@ var Vista3D = {
     // ampliación automática: la primera que hace visible la columna más corta
     const H = Math.min(...cs.filter((c) => c.ok && c.H > 0).map((c) => c.H));
     this.amp = this.op.amp || (isFinite(H) ? [1, 2, 5, 10, 20].find((k) => H * k >= m.ext * 0.09) || 20 : 1);
+    // sondajes: cuelgan desde la boca, a su cota; todos se suben lo mismo para quedar a la vista sobre el relieve
+    const so = cs.filter((c) => c.ok && c.sondaje && c.H > 0);
+    if (so.length) {
+      for (const c of so) { const k = parseFloat(c.meta.cotaBoca); c.boca = isFinite(k) ? k : c.zt; }
+      const alza = Math.max(...so.map((c) => c.H)) * this.amp + Math.max(0, ...so.map((c) => c.zt - c.boca));
+      for (const c of so) { c.b[2] = c.boca - c.H; c.dz = alza + c.H - c.H * this.amp; }
+    }
     this.cols = cs;
   },
   enLadera(c) { return this.op.modo === "ladera" && !!c.lad; },
   /** punto de la columna a la altura h, en metros locales (como está dibujada) */
   punto(c, h) {
-    if (!this.enLadera(c)) return [c.b[0], c.b[1], c.b[2] + h * this.kamp(c)];
+    if (!this.enLadera(c)) return [c.b[0], c.b[1], c.b[2] + c.dz + h * this.kamp(c)];
     return this.enTraza(c, h);
   },
-  kamp(c) { return this.op.modo === "ladera" ? 1 : this.amp; },
+  kamp(c) { return this.op.modo === "ladera" && !c.sondaje ? 1 : this.amp; },
   enTraza(c, h) {
     const l = c.lad.linea; let i = 1; while (i < l.length - 1 && l[i].h < h) i++;
     const a = l[i - 1], b = l[i], t = b.h > a.h ? Math.max(0, Math.min(1, (h - a.h) / (b.h - a.h))) : 0;
@@ -1554,8 +1561,8 @@ var Vista3D = {
         const h = c.H * this.kamp(c), w = Math.max(h * tx.asp, m.ext * 0.012) / 2000;
         g.setAttribute("position", new T.Float32BufferAttribute([-w, 0, 0, w, 0, 0, w, 0, h / 1000, -w, 0, h / 1000], 3));
         g.setAttribute("uv", new T.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1], 2)); g.setIndex([0, 1, 2, 0, 2, 3]);
-        me = new T.Mesh(g, mat()); me.position.set(...this.K(c.b)); G.add(me); c3.postes.push(me);
-        G.add(this.rotulo(c.nombre, [c.b[0], c.b[1], c.b[2] + h], { color: nom, arriba: true }));
+        me = new T.Mesh(g, mat()); me.position.set(...this.K([c.b[0], c.b[1], c.b[2] + c.dz])); G.add(me); c3.postes.push(me);
+        G.add(this.rotulo(c.nombre, [c.b[0], c.b[1], c.b[2] + c.dz + h], { color: nom, arriba: true }));
       }
       me.userData.col = c;
     }
@@ -1833,7 +1840,7 @@ var Vista3D = {
   /** columnas ubicadas, en orden a lo largo de su eje principal */
   orden() { const by = new Map(this.cols.filter((c) => c.ok && c.H > 0).map((c) => [c.id, c])); return Geo3D.ordenar([...by.values()].map((c) => ({ id: c.id, x: c.b[0], y: c.b[1] }))).map((q) => by.get(q.id)); },
   /** posición para decidir cortes: la real si hay manteos; si no, sobre la vertical de la base */
-  paraCorte(q) { const r = this.real(q.c, q.h); return r ? r.p : [q.c.b[0], q.c.b[1], q.c.b[2] + q.h]; },
+  paraCorte(q) { const r = this.real(q.c, q.h); return r ? r.p : [q.c.b[0], q.c.b[1], q.c.b[2] + q.c.dz + q.h]; },
   /** tramo recto entre dos contactos, interrumpido donde lo corta una falla */
   partir(a, b) {
     const t = this.cortan().flatMap(({ S }) => Geo3D.cortesFalla(S, this.paraCorte(a), this.paraCorte(b))).sort((x, y) => x - y);
@@ -2023,7 +2030,7 @@ var Vista3D = {
     const MET = { medidas: "con las medidas de terreno de cada unidad", manteo: "calculados sobre el perfil recto base–techo con el manteo de las capas (sin dato: el de la unidad más cercana); el error de cierre se reparte", proporcional: "aproximado: reparto proporcional entre base y techo" };
     const cols = cs.map((c) => {
       const L = c.lad, z = L && L.cierre;
-      const est = !c.B ? "<i>Sin ubicar</i>" : !c.ok ? "<i>Fuera del relieve mostrado</i>" : `Base a ${this.n(c.b[2])} m · espesor ${this.n(c.H, 1)} m`;
+      const est = !c.B ? "<i>Sin ubicar</i>" : !c.ok ? "<i>Fuera del relieve mostrado</i>" : c.sondaje ? `Boca a ${this.n(c.b[2] + c.H)} m · profundidad ${this.n(c.H, 1)} m` : `Base a ${this.n(c.b[2])} m · espesor ${this.n(c.H, 1)} m`;
       const lad = c.ok && c.H > 0 ? (L ? `<br>Contactos en ladera: ${MET[L.metodo]}` + (z.dif != null ? `<br>Error de cierre: con coordenadas, relieve y manteos resultan ${this.n(z.calculado, 1)} m (${Math.abs(z.dif) < 0.05 ? "±" : z.dif > 0 ? "+" : "−"}${this.n(Math.abs(z.dif), 1)} m, ${this.n(Math.abs(z.dif) / c.H * 100)} %)` + (Math.abs(z.dif) > 0.2 * c.H ? "</small><small class=\"av\">⚠ El cierre supera el 20 %: revisa coordenadas, manteos, espesores o posibles fallas.</small><small>" : "") : "") + (z.descalce != null ? `<br>Descalce de las medidas en el techo: ${this.n(z.descalce, 1)} m` : "") : o.modo === "ladera" ? "<br>Se muestra como poste a 1×: falta ubicar el techo (o medir todas las unidades), o el recorrido sale del relieve" : "") : "";
       return `<div class="it"><div class="r"><b>${e(c.nombre)}</b>${c.ok ? `<button data-a="volar" data-id="${c.id}" title="Acercarse a la columna">Ver</button>` : ""}${m ? `<button data-a="ubicar" data-l="base" data-n="${e(c.nombre)}" data-id="${c.id}" title="Ubicar la base tocando el relieve">Base</button><button data-a="ubicar" data-l="techo" data-n="${e(c.nombre)}" data-id="${c.id}" title="Ubicar el techo tocando el relieve">Techo</button>` : ""}</div><small>${est}${lad}</small>${(c.avisos || []).map((a) => `<small class="av">⚠ ${e(a)}</small>`).join("")}</div>`;
     }).join("");
@@ -2055,7 +2062,7 @@ var Vista3D = {
       <div class="sub">Usar sin señal</div><div class="r"><button data-a="zona" ${m ? "" : "disabled"}>⬇ Descargar esta zona</button><button data-a="zonaborrar">Borrar lo guardado</button></div>`;
     b.innerHTML = `${this.seg("vista", "", [["obl", "Oblicua"], ["fre", "Frente"], ["pla", "Planta"]])}
       ${this.seg("modo", o.modo, [["poste", "Poste vertical"], ["ladera", "Sobre la ladera"]])}
-      ${o.modo === "poste" ? `<div class="r"><span>Ampliación de la columna</span></div>${this.seg("amp", o.amp, [[0, "Auto"], [1, "1×"], [2, "2×"], [5, "5×"], [10, "10×"]])}<small>El poste muestra espesor estratigráfico: los contactos solo quedan a su cota real a 1× y con capas horizontales.</small>` : ""}
+      ${o.modo === "poste" ? `<div class="r"><span>Ampliación de la columna</span></div>${this.seg("amp", o.amp, [[0, "Auto"], [1, "1×"], [2, "2×"], [5, "5×"], [10, "10×"]])}<small>${cs.some((c) => c.sondaje) ? "Los sondajes cuelgan desde su boca y se dibujan levantados sobre el relieve para verlos. La profundidad se amplía; la diferencia de cota entre bocas, no." : "El poste muestra espesor estratigráfico: los contactos solo quedan a su cota real a 1× y con capas horizontales."}</small>` : ""}
       ${this.sec("col", `Columnas (${cs.length})`, cols + (this.lejos ? `<small class="av">⚠ ${this.lejos} columna(s) a más de 40 km no se muestran.</small>` : ""))}
       ${this.sec("corr", `Correlaciones (${x.correlaciones.length})`, corr)}${this.sec("pl", `Planos (${pl.length})`, planos)}${this.sec("fa", `Fallas (${x.fallas.length})`, this.panelFallas(x.fallas))}${this.sec("rel", "Relieve", rel)}
       <label><input type="checkbox" data-a="rotulos" ${o.rotulos ? "checked" : ""}> Rótulos de planos, fallas y correlaciones</label>
@@ -9775,7 +9782,7 @@ function ColumnaEstratigrafica() {
         </div>
         <div style={{ fontSize: 12.5, color: "#D9B25C", borderLeft: `1px solid ${T.gold}`,
                       paddingLeft: 16, marginLeft: 6 }}>
-          Editor de campo · v5.5
+          Editor de campo · v5.6
         </div>
         <div style={{ flex: 1 }} />
         <div style={{ display: "flex", gap: 7, flexWrap: "wrap" }}>
