@@ -276,15 +276,15 @@ var Vista3D = {
   alfa() { const q = this.m && this.m.malla; if (!q) return; const a = this.opac(); q.renderOrder = this.enterrados ? 1 : 0; q.material.transparent = a < 1; q.material.opacity = a; q.material.depthWrite = a >= 1; q.material.needsUpdate = true; },
 
   async pintar(viejo) {
-    const m = this.m, k = this.op.tex;
-    if (m.pintado === k) return;
+    const m = this.m, k = this.op.tex, marca = k + (this.enterrados ? "-s" : "");
+    if (m.pintado === marca) return;
     let cv = null;
     if (k === "sat") {
       cv = await this.satelite(viejo); if (viejo()) return;
       if (!cv) { this.host.toast("⚠ Sin imagen satelital: se muestra el relieve por cotas"); this.op.tex = "cota"; this.panel(); return this.pintar(viejo); }
     } else cv = this.cotas();
     const q = m.malla.material; if (q.map) q.map.dispose();
-    q.map = this.tex(cv); q.color.set(0xffffff); q.needsUpdate = true; m.pintado = k; this.msg("");
+    q.map = this.tex(cv); q.color.set(0xffffff); q.needsUpdate = true; m.pintado = marca; this.msg("");
   },
   cotas() {
     const m = this.m, cv = document.createElement("canvas"); cv.width = m.nx; cv.height = m.ny;
@@ -292,7 +292,7 @@ var Vista3D = {
     const pal = Array.from({ length: nb }, (_, i) => Geo3D.turbo(nb < 2 ? 0.5 : i / (nb - 1)));
     for (let k = 0; k < m.z.length; k++) {
       if (!isFinite(m.z[k])) continue;
-      const f = 0.55 + 0.45 * (Math.max(0, Math.min(1, (m.hs[k] - 0.25) / 0.7)) || 0), q = pal[Math.max(0, Math.min(nb - 1, Math.floor((m.z[k] - z0) / st)))];
+      const f = 0.55 + 0.45 * (Math.max(0, Math.min(1, (m.hs[k] - 0.25) / 0.7)) || 0), q = this.enterrados ? [214, 208, 194] : pal[Math.max(0, Math.min(nb - 1, Math.floor((m.z[k] - z0) / st)))];   // con sondajes, relieve neutro: los colores son de las columnas
       d[4 * k] = q[0] * f; d[4 * k + 1] = q[1] * f; d[4 * k + 2] = q[2] * f; d[4 * k + 3] = 255;
     }
     c.putImageData(im, 0, 0); m.equid = st; return cv;
@@ -901,7 +901,7 @@ var Vista3D = {
       ${p ? `<div class="r"><small>${e(p.nombre)} · ${this.n(p.res, 1)} m/píxel · cubre ${this.n((m ? m.propio : 0) * 100)} % de la vista</small><button data-a="demquitar">Quitar</button></div>${m && !m.propio ? '<small class="av">⚠ No cubre la zona de las columnas.</small>' : ""}${m && Math.abs(m.dif || 0) > 12 ? `<small class="av">⚠ Está ${this.n(Math.abs(m.dif))} m ${m.dif > 0 ? "más alto" : "más bajo"} que el relieve global: ${m.dif > 0 ? "revisa si sus cotas son elipsoidales y no sobre el nivel del mar" : "revisa la referencia vertical y las unidades del archivo"}.</small>` : ""}` : `<button class="ancho" data-a="demcargar">Cargar GeoTIFF…</button><small>El relieve global tiene unos 30 m por píxel: en columnas de pocas decenas de metros no ubica bien los contactos.</small>`}
       <div class="sub">Usar sin señal</div><div class="r"><button data-a="zona" ${m ? "" : "disabled"}>⬇ Descargar esta zona</button><button data-a="zonaborrar">Borrar lo guardado</button></div>`;
     b.innerHTML = `${this.seg("vista", "", [["obl", "Oblicua"], ["fre", "Frente"], ["pla", "Planta"]])}
-      ${this.seg("tex", o.tex, [["cota", "Relieve por cotas"], ["sat", "Imagen satelital"]])}
+      ${this.seg("tex", o.tex, [["cota", cs.some((c) => c.sondaje) ? "Relieve gris" : "Relieve por cotas"], ["sat", "Imagen satelital"]])}
       ${this.seg("modo", o.modo, [["poste", "Poste vertical"], ["ladera", "Sobre la ladera"]])}
       ${o.modo === "poste" ? `<div class="r"><span>Ampliación de la columna</span></div>${this.seg("amp", o.amp, [[0, "Auto"], [1, "1×"], [2, "2×"], [5, "5×"], [10, "10×"]])}<small>${cs.some((c) => c.sondaje) ? "Los sondajes van bajo el relieve, con la boca en la superficie; la opacidad del terreno se ajusta en «Relieve». La profundidad se amplía." : "El poste muestra espesor estratigráfico: los contactos solo quedan a su cota real a 1× y con capas horizontales."}</small>` : ""}
       ${this.sec("col", `Columnas (${cs.length})`, cols + (this.lejos ? `<small class="av">⚠ ${this.lejos} columna(s) a más de 40 km no se muestran.</small>` : ""))}
