@@ -187,7 +187,7 @@
     <div class="pt-marca">Editor de campo</div>
     <div class="pt-nombre"><span>Columna</span> <i>Estratigráfica</i></div>
     <div class="pt-lema">Del afloramiento al papel, capa por capa</div>
-    <span class="pt-ver">v5.4</span>
+    <span class="pt-ver">v5.5</span>
   </div>
   <div class="pt-dato"><b>¿Sabías que…?</b><span id="pt-dato-texto">Las unidades se ingresan de base a techo, en el mismo orden en que se depositaron.</span></div>
   <svg class="pt-escena" viewBox="0 0 300 300" preserveAspectRatio="xMidYMax slice" aria-hidden="true" focusable="false">
@@ -7938,7 +7938,7 @@ function buildKml(meta, units, start, end, az, hasImg) {
   const rows = units.map(u => {
     const bot = acc, top = acc + u.thickness; acc = top;
     const nm = findL(u.lithoId)[1] + (u.lithoId2 && u.lithoId2!==u.lithoId ? " ⇋ "+findL(u.lithoId2)[1] : "");
-    return `<tr><td>${bot.toFixed(2)}–${top.toFixed(2)}</td><td>${esc(nm)}</td><td>${esc(u.environment||"")}</td></tr>`;
+    return `<tr><td>${meta.modo === "sondaje" ? (totalH - top).toFixed(2) + "–" + (totalH - bot).toFixed(2) : bot.toFixed(2) + "–" + top.toFixed(2)}</td><td>${esc(nm)}</td><td>${esc(u.environment||"")}</td></tr>`;
   }).reverse().join("");
   const metaRows = [
     ["Proyecto", meta.project], ["Localidad", meta.locality], ["Autor(es)", meta.author],
@@ -7946,8 +7946,9 @@ function buildKml(meta, units, start, end, az, hasImg) {
     ["UTM base", `${meta.utmZone||""}${meta.utmHemi||""}  E ${meta.utmE||""} / N ${meta.utmN||""}`],
     end ? ["UTM techo", `E ${meta.utmE2||""} / N ${meta.utmN2||""}`] : null,
     ["Azimut sección", (az != null && isFinite(az)) ? Math.round(az) + "°" : meta.azimuth],
-    ["Cota base (m s.n.m.)", meta.elevation],
-    ["Espesor total", totalH.toFixed(2)+" m"], ["Nº unidades", String(units.length)],
+    meta.modo === "sondaje" ? ["Cota de boca (m s.n.m.)", meta.cotaBoca] : ["Cota base (m s.n.m.)", meta.elevation],
+    meta.modo === "sondaje" && meta.napa ? ["Nivel de agua (m de profundidad)", meta.napa + (meta.napaFecha ? " · " + meta.napaFecha : "")] : null,
+    [meta.modo === "sondaje" ? "Profundidad total" : "Espesor total", totalH.toFixed(2)+" m"], ["Nº unidades", String(units.length)],
   ].filter(r => r && r[1] && String(r[1]).trim())
    .map(r => `<tr><td><b>${esc(r[0])}</b></td><td>${esc(r[1])}</td></tr>`).join("");
   const desc = `<![CDATA[
@@ -9048,6 +9049,7 @@ function normSamples(arr) {
   return (Array.isArray(arr) ? arr : []).map(s => {
     const o = { id: `s${nextId++}`, height: parseFloat(s.height) || 0,
       code: String(s.code || ""), type: validST.has(s.type) ? s.type : "otra" };
+    if (s.prof != null && isFinite(parseFloat(s.prof))) o.prof = parseFloat(s.prof);
     if (s.utmE != null && s.utmN != null && String(s.utmE).trim() && String(s.utmN).trim()) {
       o.utmE = String(s.utmE); o.utmN = String(s.utmN);
     }
@@ -9175,6 +9177,33 @@ function ColumnaEstratigrafica() {
     return units.map(u => { const c = a; a += u.thickness; return c; });
   }, [units]);
   const yOf = d => MT + (totalH - d) * SPX;
+  // Modo sondaje: las unidades se guardan igual (de base a techo); cambia cómo se leen (profundidad desde la boca)
+  const esSondaje = meta.modo === "sondaje";
+  const tramoDe = i => {
+    const b = cumH[i], t = b + units[i].thickness;
+    return esSondaje ? [Math.max(0, totalH - t), totalH - b] : [b, t];
+  };
+  const napa = esSondaje ? parseFloat(meta.napa) : NaN;
+  // La cota de la base (la que usan el 3D y el KMZ) sale de la cota de boca
+  useEffect(() => {
+    const boca = parseFloat(meta.cotaBoca);
+    if (!esSondaje || !isFinite(boca)) return;
+    const base = (boca - totalH).toFixed(2);
+    if (meta.elevation !== base) setMeta(p => ({ ...p, elevation: base }));
+  }, [esSondaje, meta.cotaBoca, meta.elevation, totalH]);
+  // En un sondaje la muestra conserva su profundidad aunque se agreguen capas más abajo
+  useEffect(() => {
+    setSamples(p => {
+      let cambio = false;
+      const q = p.map(x => {
+        if (!esSondaje) { if (x.prof == null) return x; cambio = true; const { prof, ...r } = x; return r; }
+        const prof = x.prof != null ? x.prof : totalH - x.height, height = +(totalH - prof).toFixed(3);
+        if (x.prof != null && x.height === height) return x;
+        cambio = true; return { ...x, prof: +prof.toFixed(3), height };
+      });
+      return cambio ? q : p;
+    });
+  }, [esSondaje, totalH, samples]);
 
   const P = pistas(units, samples), altoCol = totalH * SPX;
   const cabecera = { fontSize: 10.5, fontWeight: 600, fill: T.text2 };
@@ -9334,7 +9363,8 @@ function ColumnaEstratigrafica() {
   const doAdd = () => {
     if (thicknessBlocked()) return;
     const t = realFor(f);
-    setUnits(p => [...p, { ...f, id: `u${nextId++}`, uid: newUid(), thickness: t }]);
+    const nueva = { ...f, id: `u${nextId++}`, uid: newUid(), thickness: t };
+    setUnits(p => esSondaje ? [nueva, ...p] : [...p, nueva]);
     // Repite ciertos campos cómodos en la nueva unidad, y precarga azTraza con el azimut UTM
     setF(p => ({ ...DF, lithoId: p.lithoId, grainSize: p.grainSize,
                  lithoId2: p.lithoId2, lithoRatio: p.lithoRatio,
@@ -9380,7 +9410,7 @@ function ColumnaEstratigrafica() {
     const i = p.findIndex(u => u.id === id);
     if (i < 0) return p;
     const a = [...p];
-    a.splice(i + 1, 0, { ...p[i], id: `u${nextId++}`, uid: newUid() });
+    a.splice(esSondaje ? i : i + 1, 0, { ...p[i], id: `u${nextId++}`, uid: newUid() });
     return a;
   });
   const doClear = () => {
@@ -9745,7 +9775,7 @@ function ColumnaEstratigrafica() {
         </div>
         <div style={{ fontSize: 12.5, color: "#D9B25C", borderLeft: `1px solid ${T.gold}`,
                       paddingLeft: 16, marginLeft: 6 }}>
-          Editor de campo · v5.4
+          Editor de campo · v5.5
         </div>
         <div style={{ flex: 1 }} />
         <div style={{ display: "flex", gap: 7, flexWrap: "wrap" }}>
@@ -9847,7 +9877,7 @@ function ColumnaEstratigrafica() {
             <SamplesForm samples={samples} addSample={addSample} delSample={delSample}
               totalH={totalH} inputStyle={inputStyle} lblStyle={lblStyle}
               secStyle={secStyle} btnPrimary={btnPrimary} btnSmall={btnSmall} btnBase={btnBase}
-              requestGpsUtm={requestGpsUtm} meta={meta} />
+              requestGpsUtm={requestGpsUtm} meta={meta} esSondaje={esSondaje} />
           )}
 
           {/* ═══ THICKNESS TAB ═══ */}
@@ -10484,7 +10514,7 @@ function ColumnaEstratigrafica() {
                 </>
               ) : (
                 <button onClick={doAdd} style={{ ...btnPrimary, flex: 1 }}>
-                  ✚  AGREGAR UNIDAD ↑</button>
+                  ✚  AGREGAR UNIDAD {esSondaje ? "↓" : "↑"}</button>
               )}
             </div>
           </div>
@@ -10503,9 +10533,9 @@ function ColumnaEstratigrafica() {
                   background: "transparent", color: T.gold,
                   border: `1px solid ${T.gold}`, opacity: .85 }}>Vaciar</button>
               </div>
-              {units.map((u, i) => {
-                const bot = cumH[i].toFixed(1);
-                const top = (cumH[i] + u.thickness).toFixed(1);
+              {(esSondaje ? units.map((u, i) => [u, i]).reverse() : units.map((u, i) => [u, i])).map(([u, i]) => {
+                const bot = tramoDe(i)[0].toFixed(1);
+                const top = tramoDe(i)[1].toFixed(1);
                 const li  = findL(u.lithoId);
                 return (
                   <div key={u.id} style={{
@@ -10534,12 +10564,12 @@ function ColumnaEstratigrafica() {
                       <div style={{ display: "flex", gap: 3, flexWrap: "wrap" }}>
                         <button onClick={() => doEdit(u)} style={btnSmall}>editar</button>
                         <button onClick={() => doDup(u.id)} style={btnSmall}
-                          title="Duplicar (copia encima)">⧉</button>
-                        <button onClick={() => doMove(u.id, -1)} disabled={i === 0}
-                          style={btnSmall} title="Hacia la base">▲</button>
-                        <button onClick={() => doMove(u.id, +1)}
-                          disabled={i === units.length - 1}
-                          style={btnSmall} title="Hacia el techo">▼</button>
+                          title={esSondaje ? "Duplicar (copia debajo)" : "Duplicar (copia encima)"}>⧉</button>
+                        <button onClick={() => doMove(u.id, esSondaje ? +1 : -1)} disabled={i === (esSondaje ? units.length - 1 : 0)}
+                          style={btnSmall} title={esSondaje ? "Hacia la boca" : "Hacia la base"}>▲</button>
+                        <button onClick={() => doMove(u.id, esSondaje ? -1 : +1)}
+                          disabled={i === (esSondaje ? 0 : units.length - 1)}
+                          style={btnSmall} title={esSondaje ? "Hacia el fondo" : "Hacia el techo"}>▼</button>
                         <button onClick={() => doDel(u.id)}
                           style={{ ...btnSmall, color: T.danger, borderColor: T.danger }}>✕</button>
                       </div>
@@ -10634,7 +10664,7 @@ function ColumnaEstratigrafica() {
                   fontSize: 20, fontFamily: SERIF, fontStyle: "italic", fill: T.text, fontWeight: 600 }}>
                   {meta.locality || meta.project || "Columna Litoestratigráfica"}</text>
                 <text x={P.x0 + svgW / 2} y={47} textAnchor="middle" style={{ fontSize: 11.5, fill: T.text2 }}>
-                  Espesor {totalH.toFixed(2)} m · {units.length} {units.length === 1 ? "unidad" : "unidades"}{metaUtm ? " · " + metaUtm : ""}</text>
+                  {esSondaje ? "Profundidad total" : "Espesor"} {totalH.toFixed(2)} m · {units.length} {units.length === 1 ? "unidad" : "unidades"}{metaUtm ? " · " + metaUtm : ""}</text>
 
                 {/* Escala granulométrica de Wentworth: rótulos verticales, uno por clase */}
                 <text x={CX + CW / 2} y={MT - 86} textAnchor="middle" style={cabecera}>Granulometría</text>
@@ -10664,7 +10694,7 @@ function ColumnaEstratigrafica() {
                       <text x={x + w / 2} y={MT - 8} textAnchor="middle" style={cabecera}>{t}</text>
                       <rect x={x} y={MT} width={w} height={altoCol} fill="#FFFCF2" stroke={T.text3} strokeWidth="0.8" />
                     </g>))}
-                <text x={P.eje - 13} y={MT - 8} textAnchor="end" style={cabecera}>m</text>
+                <text x={P.eje - 13} y={MT - 8} textAnchor="end" style={cabecera}>{esSondaje ? "" : "m"}</text>
 
                 {/* Bandas de Edad y Formación: el texto se achica solo si no cabe */}
                 {[["age", P.edad, AGW, "ageclip"], ["formation", P.fm, FMW, "fmclip"]]
@@ -10687,8 +10717,9 @@ function ColumnaEstratigrafica() {
 
                 {/* Eje de metros */}
                 <line x1={P.eje} y1={MT} x2={P.eje} y2={MT + altoCol} stroke={T.ink} strokeWidth="1" />
+                {esSondaje && <text x={P.eje} y={MT - 10} textAnchor="end" style={{ fontSize: 10, fill: T.text2 }}>prof. (m)</text>}
                 {ticks.map(d => {
-                  const y = yOf(d), isInt = Math.abs(d - Math.round(d)) < 0.001;
+                  const y = esSondaje ? MT + d * SPX : yOf(d), isInt = Math.abs(d - Math.round(d)) < 0.001;
                   return (
                     <g key={d}>
                       <line x1={P.eje - (isInt ? 9 : 5)} y1={y} x2={P.eje} y2={y}
@@ -10794,10 +10825,21 @@ function ColumnaEstratigrafica() {
                     })}
                   </g>)}
 
+                {/* Nivel de agua medido en el sondaje */}
+                {isFinite(napa) && napa >= 0 && napa <= totalH && (
+                  <g>
+                    <line x1={CX} y1={MT + napa * SPX} x2={CX + CW} y2={MT + napa * SPX} stroke="#1565C0" strokeWidth="1.6" strokeDasharray="7 3" />
+                    <path d={`M${CX + CW - 15},${MT + napa * SPX - 9} h11 l-5.5,8 z`} fill="#1565C0" stroke="#fff" strokeWidth=".8" />
+                    <text x={CX + CW - 19} y={MT + napa * SPX - 4} textAnchor="end" style={{ fontSize: 10.5, fontWeight: 700,
+                      fill: "#0D47A1", stroke: "#fff", strokeWidth: 3, paintOrder: "stroke" }}>
+                      Agua {napa.toFixed(2)} m</text>
+                    {meta.napaFecha && <text x={CX + CW - 4} y={MT + napa * SPX + 12} textAnchor="end" style={{ fontSize: 10, fill: "#0D47A1", stroke: "#fff", strokeWidth: 3, paintOrder: "stroke" }}>{meta.napaFecha.split("-").reverse().join("-")}</text>}
+                  </g>)}
+
                 {/* Descripciones */}
                 {etiquetas(units, cumH, SPX, P).map(({ u, i, midY, y, lineas }) => {
                   const li = findL(u.lithoId), xl = P.texto - 4;
-                  const tramo = `${cumH[i].toFixed(2)}–${(cumH[i] + u.thickness).toFixed(2)} m`;
+                  const tramo = `${tramoDe(i)[0].toFixed(2)}–${tramoDe(i)[1].toFixed(2)} m`;
                   const photoY = Math.max(MT, midY - PHH / 2);
                   return (
                     <g key={`lbl${u.id}`}>
@@ -10980,6 +11022,7 @@ function Section({ title, items, simple }) {
 // META FORM — Ubicación y metadatos del afloramiento / sección
 // ═══════════════════════════════════════════════════════════════
 function MetaForm({ meta, setMeta, inputStyle, lblStyle, secStyle, btnBase, captureGps }) {
+  const sondaje = meta.modo === "sondaje";
   const m = (k, v) => setMeta(p => ({ ...p, [k]: v }));
   const hint = { fontSize: 11.5, color: T.text3, fontStyle: "italic", fontFamily: SERIF };
   const E1 = parseFloat(meta.utmE), N1 = parseFloat(meta.utmN);
@@ -10988,8 +11031,14 @@ function MetaForm({ meta, setMeta, inputStyle, lblStyle, secStyle, btnBase, capt
   return (
     <div style={{ padding: "12px 16px", display: "flex",
                   flexDirection: "column", gap: 9, flex: 1 }}>
-      <div style={{ ...secStyle, marginTop: 0, paddingTop: 0,
-                    borderTop: "none" }}>· Identificación ·</div>
+      <label style={lblStyle}>Tipo de columna
+        <select value={meta.modo === "sondaje" ? "sondaje" : ""} onChange={e => m("modo", e.target.value)} style={inputStyle}>
+          <option value="">Afloramiento / sección (se mide desde la base)</option>
+          <option value="sondaje">Sondaje o calicata (se mide en profundidad)</option>
+        </select>
+      </label>
+
+      <div style={secStyle}>· Identificación ·</div>
 
       <label style={lblStyle}>Proyecto / Estudio
         <input type="text" placeholder="Hoja geológica, tesis, faena..."
@@ -11036,7 +11085,7 @@ function MetaForm({ meta, setMeta, inputStyle, lblStyle, secStyle, btnBase, capt
         </label>
       </div>
 
-      <div style={{ ...secStyle, color: T.green }}>Base / inicio (pie de la columna)</div>
+      <div style={{ ...secStyle, color: T.green }}>{sondaje ? "Boca del sondaje" : "Base / inicio (pie de la columna)"}</div>
       <div style={{ display: "flex", gap: 8 }}>
         <label style={{ ...lblStyle, flex: 1 }}>Este (m E)
           <input type="number" step="any" placeholder="345678"
@@ -11051,9 +11100,10 @@ function MetaForm({ meta, setMeta, inputStyle, lblStyle, secStyle, btnBase, capt
         <button onClick={() => captureGps("base")} style={{
           ...btnBase, background: T.green, color: T.hdrFg,
           border: `1px solid ${T.green}`, fontWeight: 600,
-          marginTop: 2 }}>📍  Marcar GPS aquí (BASE)</button>
+          marginTop: 2 }}>📍  Marcar GPS aquí ({sondaje ? "BOCA" : "BASE"})</button>
       )}
 
+      {!sondaje && (<>
       <div style={{ ...secStyle, color: T.rust }}>Techo / fin (cima de la columna)</div>
       <div style={{ display: "flex", gap: 8 }}>
         <label style={{ ...lblStyle, flex: 1 }}>Este (m E)
@@ -11077,6 +11127,22 @@ function MetaForm({ meta, setMeta, inputStyle, lblStyle, secStyle, btnBase, capt
           value={meta.elevation} onChange={e => m("elevation", e.target.value)}
           style={inputStyle} />
       </label>
+      </>)}
+      {sondaje && (<>
+        <label style={lblStyle}>Cota de boca (m s.n.m.)
+          <input type="number" step="any" placeholder="620" value={meta.cotaBoca || ""}
+            onChange={e => m("cotaBoca", e.target.value)} style={inputStyle} />
+        </label>
+        <div style={{ display: "flex", gap: 8 }}>
+          <label style={{ ...lblStyle, flex: 1 }}>Nivel de agua (m de prof.)
+            <input type="number" step="any" min="0" placeholder="sin dato" value={meta.napa || ""}
+              onChange={e => m("napa", e.target.value)} style={inputStyle} />
+          </label>
+          <label style={{ ...lblStyle, flex: 1 }}>Fecha de la medición
+            <input type="date" value={meta.napaFecha || ""} onChange={e => m("napaFecha", e.target.value)} style={inputStyle} />
+          </label>
+        </div>
+      </>)}
 
       {secAz != null && (
         <div style={{ padding: "8px 10px", background: "#E3EEDD",
@@ -11119,7 +11185,7 @@ function MetaForm({ meta, setMeta, inputStyle, lblStyle, secStyle, btnBase, capt
 // ═══════════════════════════════════════════════════════════════
 // SAMPLES FORM — gestión de muestras (altura, código, tipo)
 // ═══════════════════════════════════════════════════════════════
-function SamplesForm({ samples, addSample, delSample, totalH, inputStyle, lblStyle, secStyle, btnPrimary, btnSmall, btnBase, requestGpsUtm, meta }) {
+function SamplesForm({ samples, addSample, delSample, totalH, inputStyle, lblStyle, secStyle, btnPrimary, btnSmall, btnBase, requestGpsUtm, meta, esSondaje }) {
   const [h, setH] = useState("");
   const [code, setCode] = useState("");
   const [type, setType] = useState("geoquimica");
@@ -11131,7 +11197,7 @@ function SamplesForm({ samples, addSample, delSample, totalH, inputStyle, lblSty
   const submit = () => {
     const hv = parseFloat(h);
     if (!isFinite(hv) || !code.trim()) return;
-    const s = { height: hv, code: code.trim(), type };
+    const s = esSondaje ? { height: totalH - hv, prof: hv, code: code.trim(), type } : { height: hv, code: code.trim(), type };
     if (utmE.trim() && utmN.trim()) { s.utmE = utmE.trim(); s.utmN = utmN.trim(); }
     addSample(s);
     setH(""); setCode(""); setUtmE(""); setUtmN("");
@@ -11141,7 +11207,7 @@ function SamplesForm({ samples, addSample, delSample, totalH, inputStyle, lblSty
   return (
     <div style={{ padding: "12px 16px", display: "flex", flexDirection: "column", gap: 9, flex: 1 }}>
       <div style={{ ...secStyle, marginTop: 0, paddingTop: 0, borderTop: "none" }}>· Nueva muestra ·</div>
-      <label style={lblStyle}>Altura desde la base (m)
+      <label style={lblStyle}>{esSondaje ? "Profundidad desde la boca (m)" : "Altura desde la base (m)"}
         <input type="number" step="any" placeholder="0.0" value={h}
           onChange={e => setH(e.target.value)} style={inputStyle} />
       </label>
@@ -11176,7 +11242,7 @@ function SamplesForm({ samples, addSample, delSample, totalH, inputStyle, lblSty
 
       <button onClick={submit} style={{ ...btnPrimary }}>＋  Agregar muestra</button>
       <div style={hint}>
-        Se ubica a esa altura en la pista de muestras. Base = 0 m; techo = {totalH.toFixed(2)} m.
+        {esSondaje ? `Se ubica a esa profundidad en la pista de muestras. Boca = 0 m; fondo = ${totalH.toFixed(2)} m.` : `Se ubica a esa altura en la pista de muestras. Base = 0 m; techo = ${totalH.toFixed(2)} m.`}
       </div>
 
       {sorted.length > 0 && (
@@ -11192,7 +11258,7 @@ function SamplesForm({ samples, addSample, delSample, totalH, inputStyle, lblSty
                   background: t[2], border: `1px solid ${T.borderDk}` }} />
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ fontSize: 13, fontWeight: 600, fontFamily: MONO, color: T.text }}>
-                    {s.code} <span style={{ color: T.text3, fontWeight: 400 }}>· {s.height} m{out ? " ⚠" : ""}</span>
+                    {s.code} <span style={{ color: T.text3, fontWeight: 400 }}>· {esSondaje ? s.prof : s.height} m{out ? " ⚠" : ""}</span>
                   </div>
                   <div style={{ fontSize: 11.5, color: T.text3, fontStyle: "italic" }}>
                     {t[1]}{s.utmE && s.utmN ? ` · 📍 ${Math.round(s.utmE)}E / ${Math.round(s.utmN)}N` : ""}
