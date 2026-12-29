@@ -33,7 +33,8 @@ var Vista3D = {
     this.on = true;
     try { Object.assign(this.op, JSON.parse(localStorage.getItem("colest.v3d") || "{}")); } catch { /* sin almacenamiento */ }
     const r = document.createElement("div");
-    r.id = "v3d"; r.innerHTML = `<canvas id="v3cv" aria-label="Columnas sobre el relieve: arrastra para girar"></canvas>
+    r.id = "v3d"; r.innerHTML = `<canvas id="v3cv" aria-label="Columnas sobre el relieve: arrastra para girar o, con la mano, para desplazarte"></canvas>
+      <div id="v3mov" role="group" aria-label="Qué hace arrastrar"><button data-a="mover" data-v="0" title="Girar el modelo (con el botón derecho se desplaza)">⟳<small>Girar</small></button><button data-a="mover" data-v="1" title="Desplazarse por el modelo (con el botón derecho se gira)">✋<small>Mover</small></button></div>
       <div id="v3panel" class="${this.movil() ? "shut" : ""}"><div class="vh"><button data-a="panel" aria-label="Mostrar u ocultar los controles">☰</button><b>Columnas en 3D</b><button data-a="cerrar" aria-label="Volver al editor">✕</button></div><div id="v3b"></div></div>
       <div id="v3herr" hidden></div><div id="v3info" hidden></div><div id="v3msg" role="status"></div><div id="v3pie"></div>
       <input id="v3file" type="file" accept=".tif,.tiff" hidden>`;
@@ -85,11 +86,18 @@ var Vista3D = {
     controls.maxPolarAngle = Math.PI * 0.97; controls.addEventListener("change", () => this.dibujar());
     const ro = new ResizeObserver(() => this.medida());
     this.c = { r, scene, mundo, cam, controls, g, ro, raf: 0, rot: [], postes: [] };
-    ro.observe(this.$("v3d")); this.medida();
+    ro.observe(this.$("v3d")); this.medida(); this.mover(false);
     let d = null;
     cv.addEventListener("pointerdown", (e) => { d = [e.clientX, e.clientY]; });
     cv.addEventListener("pointerup", (e) => { if (d && e.button === 0 && this.m && Math.hypot(e.clientX - d[0], e.clientY - d[1]) < 7) this.toque(e); d = null; });
     cv.addEventListener("webglcontextlost", (e) => { e.preventDefault(); if (this.on && this.c && this.c.r === r) this.msg("El navegador liberó la memoria gráfica: cierra y vuelve a abrir el 3D.", true); });
+  },
+  /** qué hace arrastrar con el botón izquierdo o un dedo: girar o desplazarse (valores de THREE.MOUSE y THREE.TOUCH) */
+  mover(si) {
+    const c = this.c; if (!c) return;
+    c.controls.mouseButtons.LEFT = si ? 2 : 0; c.controls.mouseButtons.RIGHT = si ? 0 : 2; c.controls.touches.ONE = si ? 1 : 0;
+    this.$("v3cv").classList.toggle("mano", si);
+    this.$("v3mov").querySelectorAll("button").forEach((b) => { const on = (b.dataset.v === "1") === si; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); });
   },
   medida() {
     const c = this.c, e = this.$("v3d");
@@ -929,7 +937,7 @@ var Vista3D = {
     const eF = (p) => h.setExt((e) => ({ fallas: e.fallas.map((q) => (q.id === d.id ? { ...q, ...p } : q)) }));
     const ePl = (p) => h.setExt((e) => ({ planos: e.planos.map((q) => (q.id === d.id ? { ...q, ...p } : q)) })), eC = (p) => h.setExt((e) => ({ correlaciones: e.correlaciones.map((q) => (q.id === sel ? { ...q, ...p } : q)) }));
     const A = {
-      cerrar: () => this.cerrar(), panel: () => { this.$("v3panel").classList.toggle("shut"); this.medida(); }, xinfo: () => { this.$("v3info").hidden = true; }, fin: () => this.usar(null),
+      cerrar: () => this.cerrar(), panel: () => { this.$("v3panel").classList.toggle("shut"); this.medida(); }, xinfo: () => { this.$("v3info").hidden = true; }, fin: () => this.usar(null), mover: () => this.mover(d.v === "1"),
       vista: () => this.m && this.vista(d.v), modo: () => { pon("modo", d.v); this.cambio(); }, amp: () => { pon("amp", Number(d.v)); this.cambio(); },
       tex: () => { pon("tex", d.v); this.cambio(); }, margen: () => { pon("margen", Number(d.v)); this.rehacer(true).catch((e) => this.falla(e)); },
       rotulos: () => { pon("rotulos", el.checked); this.cambio(); }, relleno: () => { pon("relleno", el.checked); this.cambio(); },

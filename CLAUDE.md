@@ -43,3 +43,6 @@ Verificar con `curl` que `sw.js` publicado tenga el `columna-<timestamp>` del bu
 
 ## Sondajes en 3D (v5.7: bajo el relieve translúcido)
 En `vista3d.js` las columnas con `meta.modo="sondaje"` cuelgan desde `cotaBoca`: `c.b[2]` sigue siendo la base real y `c.dz` es el alza solo de dibujo.
+
+## Girar y mover en 3D (v5.10)
+`Vista3D.mover(si)` cambia lo que hace arrastrar (izquierdo o un dedo) entre girar y desplazar; siempre abre en girar. OrbitControls pone `cursor:auto` en línea: el cursor de mano necesita `!important`.

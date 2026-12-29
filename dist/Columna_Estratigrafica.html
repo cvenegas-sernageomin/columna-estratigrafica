@@ -52,6 +52,9 @@
     #v3d { position: fixed; inset: 0; z-index: 60; background: #1b150e; color: #2A1F12; font: 13px/1.45 system-ui, sans-serif; overflow: hidden; }
     #v3d [hidden] { display: none !important; }
     #v3cv { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
+    #v3cv.mano { cursor: grab !important; } #v3cv.mano:active { cursor: grabbing !important; }
+    #v3mov { position: absolute; right: calc(10px + env(safe-area-inset-right)); top: calc(10px + env(safe-area-inset-top)); display: flex; flex-direction: column; gap: 5px; }
+    #v3mov button { width: 52px; padding: 4px 2px; font-size: 18px; line-height: 1.1; } #v3mov small { display: block; font-size: 11px; } #v3mov button.on { background: #2D5F4E; color: #F5E8CC; }
     #v3panel { position: absolute; left: calc(10px + env(safe-area-inset-left)); top: calc(10px + env(safe-area-inset-top)); width: 336px; max-width: calc(100vw - 20px); max-height: calc(100% - 62px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); display: flex; flex-direction: column; background: #F4ECD8; border: 1px solid #A87C2A; border-radius: 6px; box-shadow: 0 6px 24px rgba(0,0,0,.45); }
     #v3panel.shut { width: auto; } #v3panel.shut #v3b { display: none; }
     #v3panel .vh { display: flex; align-items: center; gap: 8px; padding: 7px 8px; background: #3A2818; color: #F5E8CC; border-radius: 5px 5px 0 0; }
@@ -80,7 +83,7 @@
     #v3msg { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); max-width: 80vw; background: rgba(27,21,14,.92); color: #F5E8CC; padding: 12px 18px; border-radius: 6px; border: 1px solid #A87C2A; text-align: center; }
     #v3msg.mal { background: #6d2114; }
     #v3pie { position: absolute; left: 0; right: 0; bottom: 0; padding: 5px 12px calc(5px + env(safe-area-inset-bottom)); background: rgba(27,21,14,.85); color: #F5E8CC; font-size: 12px; }
-    @media (max-width: 760px) { #v3herr { top: calc(62px + env(safe-area-inset-top)); } #v3d button { min-height: 36px; } #v3panel { max-height: calc(72% - 20px); } }
+    @media (max-width: 760px) { #v3mov { flex-direction: row; } #v3herr { top: calc(62px + env(safe-area-inset-top)); } #v3d button { min-height: 36px; } #v3panel { max-height: calc(72% - 20px); } }
     @media print {
       #colsvg { width: 100% !important; height: auto !important; }
       #colsvg.una-pagina { max-height: 96vh; }
@@ -187,7 +190,7 @@
     <div class="pt-marca">Editor de campo</div>
     <div class="pt-nombre"><span>Columna</span> <i>Estratigráfica</i></div>
     <div class="pt-lema">Del afloramiento al papel, capa por capa</div>
-    <span class="pt-ver">v5.9</span>
+    <span class="pt-ver">v5.10</span>
   </div>
   <div class="pt-dato"><b>¿Sabías que…?</b><span id="pt-dato-texto">Las unidades se ingresan de base a techo, en el mismo orden en que se depositaron.</span></div>
   <svg class="pt-escena" viewBox="0 0 300 300" preserveAspectRatio="xMidYMax slice" aria-hidden="true" focusable="false">
@@ -1220,7 +1223,8 @@ var Vista3D = {
     this.on = true;
     try { Object.assign(this.op, JSON.parse(localStorage.getItem("colest.v3d") || "{}")); } catch { /* sin almacenamiento */ }
     const r = document.createElement("div");
-    r.id = "v3d"; r.innerHTML = `<canvas id="v3cv" aria-label="Columnas sobre el relieve: arrastra para girar"></canvas>
+    r.id = "v3d"; r.innerHTML = `<canvas id="v3cv" aria-label="Columnas sobre el relieve: arrastra para girar o, con la mano, para desplazarte"></canvas>
+      <div id="v3mov" role="group" aria-label="Qué hace arrastrar"><button data-a="mover" data-v="0" title="Girar el modelo (con el botón derecho se desplaza)">⟳<small>Girar</small></button><button data-a="mover" data-v="1" title="Desplazarse por el modelo (con el botón derecho se gira)">✋<small>Mover</small></button></div>
       <div id="v3panel" class="${this.movil() ? "shut" : ""}"><div class="vh"><button data-a="panel" aria-label="Mostrar u ocultar los controles">☰</button><b>Columnas en 3D</b><button data-a="cerrar" aria-label="Volver al editor">✕</button></div><div id="v3b"></div></div>
       <div id="v3herr" hidden></div><div id="v3info" hidden></div><div id="v3msg" role="status"></div><div id="v3pie"></div>
       <input id="v3file" type="file" accept=".tif,.tiff" hidden>`;
@@ -1272,11 +1276,18 @@ var Vista3D = {
     controls.maxPolarAngle = Math.PI * 0.97; controls.addEventListener("change", () => this.dibujar());
     const ro = new ResizeObserver(() => this.medida());
     this.c = { r, scene, mundo, cam, controls, g, ro, raf: 0, rot: [], postes: [] };
-    ro.observe(this.$("v3d")); this.medida();
+    ro.observe(this.$("v3d")); this.medida(); this.mover(false);
     let d = null;
     cv.addEventListener("pointerdown", (e) => { d = [e.clientX, e.clientY]; });
     cv.addEventListener("pointerup", (e) => { if (d && e.button === 0 && this.m && Math.hypot(e.clientX - d[0], e.clientY - d[1]) < 7) this.toque(e); d = null; });
     cv.addEventListener("webglcontextlost", (e) => { e.preventDefault(); if (this.on && this.c && this.c.r === r) this.msg("El navegador liberó la memoria gráfica: cierra y vuelve a abrir el 3D.", true); });
+  },
+  /** qué hace arrastrar con el botón izquierdo o un dedo: girar o desplazarse (valores de THREE.MOUSE y THREE.TOUCH) */
+  mover(si) {
+    const c = this.c; if (!c) return;
+    c.controls.mouseButtons.LEFT = si ? 2 : 0; c.controls.mouseButtons.RIGHT = si ? 0 : 2; c.controls.touches.ONE = si ? 1 : 0;
+    this.$("v3cv").classList.toggle("mano", si);
+    this.$("v3mov").querySelectorAll("button").forEach((b) => { const on = (b.dataset.v === "1") === si; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); });
   },
   medida() {
     const c = this.c, e = this.$("v3d");
@@ -2116,7 +2127,7 @@ var Vista3D = {
     const eF = (p) => h.setExt((e) => ({ fallas: e.fallas.map((q) => (q.id === d.id ? { ...q, ...p } : q)) }));
     const ePl = (p) => h.setExt((e) => ({ planos: e.planos.map((q) => (q.id === d.id ? { ...q, ...p } : q)) })), eC = (p) => h.setExt((e) => ({ correlaciones: e.correlaciones.map((q) => (q.id === sel ? { ...q, ...p } : q)) }));
     const A = {
-      cerrar: () => this.cerrar(), panel: () => { this.$("v3panel").classList.toggle("shut"); this.medida(); }, xinfo: () => { this.$("v3info").hidden = true; }, fin: () => this.usar(null),
+      cerrar: () => this.cerrar(), panel: () => { this.$("v3panel").classList.toggle("shut"); this.medida(); }, xinfo: () => { this.$("v3info").hidden = true; }, fin: () => this.usar(null), mover: () => this.mover(d.v === "1"),
       vista: () => this.m && this.vista(d.v), modo: () => { pon("modo", d.v); this.cambio(); }, amp: () => { pon("amp", Number(d.v)); this.cambio(); },
       tex: () => { pon("tex", d.v); this.cambio(); }, margen: () => { pon("margen", Number(d.v)); this.rehacer(true).catch((e) => this.falla(e)); },
       rotulos: () => { pon("rotulos", el.checked); this.cambio(); }, relleno: () => { pon("relleno", el.checked); this.cambio(); },
@@ -9815,7 +9826,7 @@ function ColumnaEstratigrafica() {
         </div>
         <div style={{ fontSize: 12.5, color: "#D9B25C", borderLeft: `1px solid ${T.gold}`,
                       paddingLeft: 16, marginLeft: 6 }}>
-          Editor de campo · v5.9
+          Editor de campo · v5.10
         </div>
         <div style={{ flex: 1 }} />
         <div style={{ display: "flex", gap: 7, flexWrap: "wrap" }}>
