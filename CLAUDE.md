@@ -23,6 +23,7 @@ Ficha en memoria: `proyecto-columna-estratigrafica`.
 ## Pumicita en rosado (v5.15, pedido de Carlos)
 - `pumicita(u)` la detecta en `notes`; no cambia datos ni litología. Se dibuja en `ColumnaLitologica` (editor, 3D, panel 2D) y sale en la leyenda.
 - v5.16: origen piroclástico declarado sin nombrar pumicita va en un rosado intermedio con su propia entrada.
+- v5.17: lo mismo si la nota parte con «MATERIAL VOLCÁNICO: …» (lo escribe `final.py` en los sondajes de Metro). «Roca volcánica» suelta en el texto no basta: puede ser de los clastos. `conPomez` agrega fragmentos blancos (`p-pomez`) solo sobre niveles ya rosados. Tamaños en mm y cm, no en pulgadas.
 
 ## Modo sondaje (v5.5, pedido de Carlos)
 - El sondaje se dibuja con el ancho según el grano: editor, SVG y PDF con la escala arriba (v5.13) y 3D con fondo transparente (v5.14), ambos pedidos por Carlos.
