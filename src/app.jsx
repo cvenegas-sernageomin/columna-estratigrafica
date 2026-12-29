@@ -42,7 +42,7 @@ const SPX_MIN = 2.5, SPX_MAX = 80, FIT_TARGET = 780;
 const AGW = 34, FMW = 34;     // pistas Edad y Formación / Miembro
 const SAW = 58;               // pista de muestras
 const CX  = 200, CW  = 140;   // columna litológica (posición fija; ver pistas())
-const CWS = 56;                // sondaje: registro angosto de ancho constante (el grano se lee en la trama)
+const CWS = 56;                // sondaje en 3D: registro angosto de ancho constante (en el editor el ancho sigue el grano)
 const NAPW = 70;               // sondaje: espacio para el rótulo del nivel de agua
 const GRW = 64;               // barra de granulometría: 100 % = todo el ancho
 const STW = 40, BTW = 20, ITW = 34;   // estructuras, bioturbación (BI 0–6), icnofósiles
@@ -1861,7 +1861,7 @@ function pistas(units, samples, sondaje, conAgua) {
   if (con(u => (u.formation || "").trim())) x = P.fm = x - FMW;
   if (con(u => (u.age || "").trim()))       x = P.edad = x - AGW;
   P.x0 = x - 10;
-  let r = CX + (sondaje ? CWS + (conAgua ? NAPW : 0) : CW);
+  let r = CX + CW + (sondaje && conAgua ? NAPW : 0);
   const der = (k, w, hay) => { if (hay) { P[k] = r + 5; r = P[k] + w; } };
   der("gran", GRW, con(conBarra));
   der("estr", STW, con(u => (u.structSymbols || []).some(findS)));
@@ -3918,7 +3918,6 @@ function ColumnaEstratigrafica() {
                   {esSondaje ? "Profundidad total" : "Espesor"} {totalH.toFixed(2)} m · {units.length} {units.length === 1 ? "unidad" : "unidades"}{metaUtm ? " · " + metaUtm : ""}</text>
 
                 {/* Escala granulométrica de Wentworth: rótulos verticales, uno por clase */}
-                {esSondaje ? <text x={CX + CWS / 2} y={MT - 8} textAnchor="middle" style={cabecera}>Registro</text> : (<>
                 <text x={CX + CW / 2} y={MT - 86} textAnchor="middle" style={cabecera}>Granulometría</text>
                 <text x={CX + CW * 0.505} y={MT - 72} textAnchor="middle" style={{ fontSize: 10, fill: T.text2 }}>arena</text>
                 <path d={`M${CX + CW * 0.22 + 2},${MT - 63} v-4 H${CX + CW * 0.79 - 2} v4`}
@@ -3937,8 +3936,6 @@ function ColumnaEstratigrafica() {
                     );
                   });
                 })()}
-                </>)}
-
                 {/* Encabezados: todos en la misma línea y con el mismo estilo */}
                 {[[P.edad, AGW, "Edad"], [P.fm, FMW, "Fm."], [P.muestras, SAW, "Muestras"],
                   [P.gran, GRW, "Granulom."], [P.estr, STW, "Estruct."], [P.bi, BTW, "BI"], [P.icno, ITW, "Icnof."]]
@@ -4008,7 +4005,7 @@ function ColumnaEstratigrafica() {
                     })()}
                   </g>)}
 
-                <ColumnaLitologica units={units} spx={SPX} edgeStyle={edgeStyle} sondaje={esSondaje} />
+                <ColumnaLitologica units={units} spx={SPX} edgeStyle={esSondaje ? "straight" : edgeStyle} />   {/* también en sondaje el ancho sigue el grano */}
 
                 {/* Símbolos de estructuras. Gradación = triángulo de la altura del estrato;
                     si hay otros símbolos en la misma unidad, se reparten el ancho para no taparse. */}
@@ -4101,10 +4098,10 @@ function ColumnaEstratigrafica() {
                 {/* Nivel de agua medido en el sondaje */}
                 {isFinite(napa) && napa >= 0 && napa <= totalH && (
                   <g style={{ fill: "#0D47A1" }}>
-                    <line x1={CX - 3} y1={MT + napa * SPX} x2={CX + CWS + 8} y2={MT + napa * SPX} stroke="#1565C0" strokeWidth="1.8" strokeDasharray="7 3" />
-                    <path d={`M${CX + CWS + 8},${MT + napa * SPX - 9} h11 l-5.5,8 z`} fill="#1565C0" />
-                    <text x={CX + CWS + 22} y={MT + napa * SPX - 1} style={{ fontSize: 10.5, fontWeight: 700 }}>{napa.toFixed(2)} m</text>
-                    {meta.napaFecha && <text x={CX + CWS + 8} y={MT + napa * SPX + 12} style={{ fontSize: 9.5 }}>{meta.napaFecha.split("-").reverse().join("-")}</text>}
+                    <line x1={CX - 3} y1={MT + napa * SPX} x2={CX + CW + 8} y2={MT + napa * SPX} stroke="#1565C0" strokeWidth="1.8" strokeDasharray="7 3" />
+                    <path d={`M${CX + CW + 8},${MT + napa * SPX - 9} h11 l-5.5,8 z`} fill="#1565C0" />
+                    <text x={CX + CW + 22} y={MT + napa * SPX - 1} style={{ fontSize: 10.5, fontWeight: 700 }}>{napa.toFixed(2)} m</text>
+                    {meta.napaFecha && <text x={CX + CW + 8} y={MT + napa * SPX + 12} style={{ fontSize: 9.5 }}>{meta.napaFecha.split("-").reverse().join("-")}</text>}
                   </g>)}
 
                 {/* Descripciones */}

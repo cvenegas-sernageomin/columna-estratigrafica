@@ -21,6 +21,7 @@ Ficha en memoria: `proyecto-columna-estratigrafica`.
 - Términos de las listas `__simplificado.csv` del CDC 2016 (`GB_SED_*NOLITIF`), agrupados por clase; `fill` (relleno antrópico) está fuera de la norma. Los `id` `gravel`, `sand`, `silt`, `clay`, `mud`, `boulders` son la clase siliciclástica: no cambiarlos (columnas guardadas). `findL` cae en `LITH[2]`: agregar litologías al final, antes de `covered`.
 
 ## Modo sondaje (v5.5, pedido de Carlos)
+- Desde v5.13 (pedido de Carlos) el editor, SVG y PDF dibujan el sondaje con la escala de grano arriba y el ancho según el grano; solo el 3D mantiene el registro angosto (`CWS`).
 - `meta.modo="sondaje"`: las unidades se guardan igual (base → techo); cambian escala, rótulos, lista y dónde se agregan. `meta.cotaBoca` deriva `meta.elevation` (la que usan 3D y KMZ). `meta.napa`/`napaFecha` dibujan el nivel de agua. Las muestras guardan `prof` y `height` se recalcula.
 
 ## Proporción de grava, arena y finos (v5.11, pedido de Carlos)
