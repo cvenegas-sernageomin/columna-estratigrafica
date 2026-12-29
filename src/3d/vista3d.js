@@ -33,8 +33,8 @@ var Vista3D = {
     this.on = true;
     try { Object.assign(this.op, JSON.parse(localStorage.getItem("colest.v3d") || "{}")); } catch { /* sin almacenamiento */ }
     const r = document.createElement("div");
-    r.id = "v3d"; r.innerHTML = `<canvas id="v3cv" aria-label="Columnas sobre el relieve: arrastra para girar o, con la mano, para desplazarte"></canvas>
-      <div id="v3mov" role="group" aria-label="Qué hace arrastrar"><button data-a="mover" data-v="0" title="Girar el modelo (con el botón derecho se desplaza)">⟳<small>Girar</small></button><button data-a="mover" data-v="1" title="Desplazarse por el modelo (con el botón derecho se gira)">✋<small>Mover</small></button></div>
+    r.id = "v3d"; r.innerHTML = `<canvas id="v3cv" tabindex="0" aria-label="Columnas sobre el relieve: arrastra para desplazarte; con Mayús, para girar e inclinar"></canvas>
+      <div id="v3nav" role="group" aria-label="Navegación"><button id="v3bru" data-a="norte" title="Clic: norte arriba. Arrastrar: girar e inclinar" aria-label="Brújula: norte arriba"><svg viewBox="-20 -20 40 40" width="38" height="38" aria-hidden="true"><path d="M0-18 5 0H-5Z" fill="#C0392B"/><path d="M0 18 5 0H-5Z" fill="#8B7A5E"/></svg></button><button id="v3incl" data-a="inclinar" title="Ver desde arriba o en perspectiva">2D</button><button class="zz" data-a="zoom" data-v="0.6" title="Acercar" aria-label="Acercar">+</button><button class="zz" data-a="zoom" data-v="1.67" title="Alejar" aria-label="Alejar">−</button></div>
       <div id="v3panel" class="${this.movil() ? "shut" : ""}"><div class="vh"><button data-a="panel" aria-label="Mostrar u ocultar los controles">☰</button><b>Columnas en 3D</b><button data-a="cerrar" aria-label="Volver al editor">✕</button></div><div id="v3b"></div></div>
       <div id="v3herr" hidden></div><div id="v3info" hidden></div><div id="v3msg" role="status"></div><div id="v3pie"></div>
       <input id="v3file" type="file" accept=".tif,.tiff" hidden>`;
@@ -86,18 +86,85 @@ var Vista3D = {
     controls.maxPolarAngle = Math.PI * 0.97; controls.addEventListener("change", () => this.dibujar());
     const ro = new ResizeObserver(() => this.medida());
     this.c = { r, scene, mundo, cam, controls, g, ro, raf: 0, rot: [], postes: [] };
-    ro.observe(this.$("v3d")); this.medida(); this.mover(false);
+    ro.observe(this.$("v3d")); this.medida(); this.navegar();
     let d = null;
     cv.addEventListener("pointerdown", (e) => { d = [e.clientX, e.clientY]; });
     cv.addEventListener("pointerup", (e) => { if (d && e.button === 0 && this.m && Math.hypot(e.clientX - d[0], e.clientY - d[1]) < 7) this.toque(e); d = null; });
     cv.addEventListener("webglcontextlost", (e) => { e.preventDefault(); if (this.on && this.c && this.c.r === r) this.msg("El navegador liberó la memoria gráfica: cierra y vuelve a abrir el 3D.", true); });
   },
-  /** qué hace arrastrar con el botón izquierdo o un dedo: girar o desplazarse (valores de THREE.MOUSE y THREE.TOUCH) */
-  mover(si) {
-    const c = this.c; if (!c) return;
-    c.controls.mouseButtons.LEFT = si ? 2 : 0; c.controls.mouseButtons.RIGHT = si ? 0 : 2; c.controls.touches.ONE = si ? 1 : 0;
-    this.$("v3cv").classList.toggle("mano", si);
-    this.$("v3mov").querySelectorAll("button").forEach((b) => { const on = (b.dataset.v === "1") === si; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); });
+  /* ---- navegación como en Google Earth ---- */
+  navegar() {
+    const c = this.c, k = c.controls, cv = this.$("v3cv"), cont = this.$("v3d"), bru = this.$("v3bru"), mano = k._panUp;
+    // valores de THREE.MOUSE (0 girar, 1 zoom, 2 desplazar) y THREE.TOUCH (1 desplazar, 3 zoom y girar); Mayús o Ctrl + izquierdo gira
+    Object.assign(k.mouseButtons, { LEFT: 2, MIDDLE: 0, RIGHT: 1 }); Object.assign(k.touches, { ONE: 1, TWO: 3 });
+    k.zoomToCursor = true; k.keyPanSpeed = 40; k.listenToKeyEvents(cv);
+    // se desplaza sobre el terreno; casi de perfil, en el plano de la pantalla (si no, no se podría subir ni bajar por un sondaje)
+    const plano = () => { k.screenSpacePanning = Math.abs(Math.PI / 2 - k.getPolarAngle()) < 0.35; };
+    for (const t of ["pointerdown", "wheel", "keydown"]) cont.addEventListener(t, plano, { capture: true, passive: true });
+    k._panUp = (d, m) => mano.call(k, k.screenSpacePanning ? d : d / Math.max(0.3, Math.abs(Math.cos(k.getPolarAngle()))), m);   // el terreno sigue al cursor
+    // al arrastrar sobre el terreno, el punto tomado queda bajo el cursor
+    let toma = null; const T = this.T, rc = new T.Raycaster();
+    const suelo = (e, z) => { const r = cv.getBoundingClientRect(); rc.setFromCamera(new T.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, 1 - ((e.clientY - r.top) / r.height) * 2), c.cam); const { origin: o, direction: v } = rc.ray, t = (z - o.z) / v.z; return t > 0 && isFinite(t) ? v.clone().multiplyScalar(t).add(o) : null; };
+    cv.addEventListener("pointerdown", (e) => { const q = !k.screenSpacePanning && this.m && this.rayo(e, [this.m.malla])[0]; toma = q ? q.point.clone() : null; });
+    for (const h of ["_handleMouseMovePan", "_handleTouchMovePan"]) {
+      const orig = k[h];
+      k[h] = (e) => {
+        const p = toma && suelo(e, toma.z);
+        if (!p || p.distanceTo(c.cam.position) > 4 * k.getDistance()) { orig.call(k, e); return; }   // cerca del horizonte se iría muy lejos
+        const v = toma.clone().sub(p); k.target.add(v); c.cam.position.add(v); k._panStart.set(e.clientX, e.clientY); k.update(); this.dibujar();
+      };
+    }
+    // botón derecho: hacia abajo acerca, hacia arriba aleja, en torno al punto donde se apretó
+    k._handleMouseDownDolly = (e) => { k._updateZoomParameters(e.clientX, e.clientY); k._dollyStart.set(e.clientX, e.clientY); };
+    k._handleMouseMoveDolly = (e) => {
+      const y = e.clientY - k._dollyStart.y; k._dollyStart.set(e.clientX, e.clientY);
+      if (y) { k[y > 0 ? "_dollyIn" : "_dollyOut"](0.99 ** Math.abs(y)); k.update(); }
+    };
+    k.addEventListener("start", () => { c.anim = 0; });
+    cv.addEventListener("mousedown", (e) => { if (e.button === 1) e.preventDefault(); });
+    cv.addEventListener("pointerdown", () => cv.focus({ preventScroll: true }));
+    cv.addEventListener("dblclick", (e) => { const q = !this.herr && this.m && this.rayo(e, [this.m.malla])[0]; if (q) this.ir({ zoom: 0.5, en: q.point }); });
+    cv.addEventListener("keydown", (e) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const f = { n: () => this.ir({ az: 0 }), u: () => this.ir({ phi: 0.001 }), r: () => { c.anim = 0; if (this.m) this.vista("obl"); }, "+": () => this.ir({ zoom: 0.6 }), "-": () => this.ir({ zoom: 1.67 }) }[e.key.toLowerCase()];
+      if (f) { e.preventDefault(); f(); }
+    });
+    // dos dedos girando entre sí: gira el modelo
+    const ded = new Map(), ang = () => { const [a, b] = [...ded.values()]; return Math.atan2(b[1] - a[1], b[0] - a[0]); };
+    cv.addEventListener("pointerdown", (e) => { if (e.pointerType === "touch") ded.set(e.pointerId, [e.clientX, e.clientY]); });
+    cv.addEventListener("pointermove", (e) => {
+      if (!ded.has(e.pointerId)) return;
+      const dos = ded.size === 2, a = dos && ang(); ded.set(e.pointerId, [e.clientX, e.clientY]);
+      if (dos) { const g = ang() - a; k.rotateLeft(-Math.atan2(Math.sin(g), Math.cos(g))); }
+    });
+    for (const t of ["pointerup", "pointercancel"]) cv.addEventListener(t, (e) => ded.delete(e.pointerId));
+    // brújula: arrastrarla gira e inclina; un clic simple deja el norte arriba
+    let p = null;
+    bru.addEventListener("pointerdown", (e) => { p = [e.clientX, e.clientY]; c.arrastre = false; bru.setPointerCapture(e.pointerId); });
+    bru.addEventListener("pointermove", (e) => {
+      if (!p || (!c.arrastre && Math.hypot(e.clientX - p[0], e.clientY - p[1]) < 5)) return;
+      c.arrastre = true; c.anim = 0; k._rotateLeft((e.clientX - p[0]) * 0.012); k.rotateUp((e.clientY - p[1]) * 0.008); p = [e.clientX, e.clientY];
+    });
+    for (const t of ["pointerup", "pointercancel"]) bru.addEventListener(t, () => { p = null; });
+  },
+  /** lleva la cámara, con una transición corta, a otro azimut (az), inclinación (phi, desde la vertical) o distancia (zoom, en torno a `en`) */
+  ir({ az, phi, zoom = 1, en }) {
+    const c = this.c; if (!c || !this.m) return;
+    const k = c.controls, t0 = k.target.clone(), a0 = k.getAzimuthalAngle(), p0 = k.getPolarAngle(), r0 = k.getDistance(), id = c.anim = {}, ini = performance.now();
+    const da = az == null ? 0 : Math.atan2(Math.sin(az - a0), Math.cos(az - a0)), dp = phi == null ? 0 : phi - p0, z = Math.min(k.maxDistance, Math.max(k.minDistance, r0 * zoom)) / r0;
+    const paso = () => {
+      if (this.c !== c || c.anim !== id) return;
+      const u = Math.min(1, (performance.now() - ini) / 300), s = u * (2 - u), q = z ** s, a = a0 + da * s, p = p0 + dp * s, r = r0 * q;
+      if (en) k.target.copy(en).lerp(t0, q);
+      c.cam.position.set(k.target.x + r * Math.sin(p) * Math.sin(a), k.target.y - r * Math.sin(p) * Math.cos(a), k.target.z + r * Math.cos(p));
+      k.update(); this.dibujar();
+      if (u < 1) requestAnimationFrame(paso); else c.anim = 0;
+    };
+    paso();
+  },
+  brujula() {
+    const k = this.c.controls; this.$("v3bru").firstChild.style.transform = `rotate(${k.getAzimuthalAngle()}rad)`;
+    const t = k.getPolarAngle() < 0.05 ? "3D" : "2D", b = this.$("v3incl"); if (b.textContent !== t) b.textContent = t;
   },
   medida() {
     const c = this.c, e = this.$("v3d");
@@ -112,7 +179,7 @@ var Vista3D = {
     if (!c || c.raf) return;
     c.raf = requestAnimationFrame(() => {
       c.raf = 0; if (this.c !== c) return;
-      this.girar(); this.despejar(); c.r.render(c.scene, c.cam);
+      this.brujula(); this.girar(); this.despejar(); c.r.render(c.scene, c.cam);
     });
   },
   /** los postes miran siempre a la cámara, girando sobre su eje vertical; el metraje solo se muestra si se alcanza a leer */
@@ -732,6 +799,7 @@ var Vista3D = {
   },
   barra() {
     const e = this.$("v3herr"), h = this.herr; if (!e) return;
+    this.$("v3cv").classList.toggle("mira", !!h);
     e.hidden = !h; e.classList.toggle("ori", !!h && h.t === "orientar"); if (!h) return;
     if (h.t === "orientar") {
       e.innerHTML = `<b>«${this.esc(h.pl.nombre)}» desde el punto</b><small id="orP"></small>
@@ -802,7 +870,7 @@ var Vista3D = {
     let s = "";
     if (t) {
       let a = 0; const u = t.c.units.find((q) => (a += q.thickness) >= t.h - 1e-9) || t.c.units[t.c.units.length - 1];
-      s = `<b>${this.esc(t.c.nombre)}</b><br>${this.esc(this.host.litologia(u))}${u.formation ? " · " + this.esc(u.formation) : ""}<br>${this.n(a - u.thickness, 2)}–${this.n(a, 2)} m sobre la base (${this.n(u.thickness, 2)} m)${u.notes ? `<br><i>${this.esc(u.notes)}</i>` : ""}`;
+      s = `<b>${this.esc(t.c.nombre)}</b><br>${this.esc(this.host.litologia(u))}${u.formation ? " · " + this.esc(u.formation) : ""}<br>${this.n(a - u.thickness, 2)}–${this.n(a, 2)} m sobre la base (${this.n(u.thickness, 2)} m)${this.host.granulo && this.host.granulo(u) ? `<br>${this.esc(this.host.granulo(u))}` : ""}${u.notes ? `<br><i>${this.esc(u.notes)}</i>` : ""}`;
     } else {
       const q = this.rayo(e, [m.malla, ...this.c.g.planos.children.filter((o) => o.userData.plano), ...this.c.g.fallas.children.filter((o) => o.userData.falla)])[0];
       if (!q) { this.$("v3info").hidden = true; return; }
@@ -861,6 +929,7 @@ var Vista3D = {
     c.controls.update(); this.dibujar();
   },
   volar(id) {
+    this.c.anim = 0;
     const c = this.c, q = this.cols.find((k) => k.id === id); if (!q || !q.ok) return;
     const p = this.K(this.punto(q, q.H / 2)); p[2] *= this.op.ve;
     const L = Math.max(q.H * this.kamp(q) * this.op.ve, this.enLadera(q) ? Math.hypot(q.lad.contactos.at(-1).x - q.b[0], q.lad.contactos.at(-1).y - q.b[1]) : 0, this.m.ext * 0.06) / 1000;
@@ -913,7 +982,7 @@ var Vista3D = {
       ${this.seg("modo", o.modo, [["poste", "Poste vertical"], ["ladera", "Sobre la ladera"]])}
       ${o.modo === "poste" ? `<div class="r"><span>Ampliación de la columna</span></div>${this.seg("amp", o.amp, [[0, "Auto"], [1, "1×"], [2, "2×"], [5, "5×"], [10, "10×"]])}<small>${cs.some((c) => c.sondaje) ? "Los sondajes van bajo el relieve, con la boca en la superficie; la opacidad del terreno se ajusta en «Relieve». La profundidad se amplía." : "El poste muestra espesor estratigráfico: los contactos solo quedan a su cota real a 1× y con capas horizontales."}</small>` : ""}
       ${this.sec("col", `Columnas (${cs.length})`, cols + (this.lejos ? `<small class="av">⚠ ${this.lejos} columna(s) a más de 40 km no se muestran.</small>` : ""))}
-      ${this.sec("corr", `Correlaciones (${x.correlaciones.length})`, corr)}${this.sec("pl", `Planos (${pl.length})`, planos)}${this.sec("fa", `Fallas (${x.fallas.length})`, this.panelFallas(x.fallas))}${this.sec("rel", "Relieve", rel)}
+      ${this.sec("corr", `Correlaciones (${x.correlaciones.length})`, corr)}${this.sec("pl", `Planos (${pl.length})`, planos)}${this.sec("fa", `Fallas (${x.fallas.length})`, this.panelFallas(x.fallas))}${this.sec("rel", "Relieve", rel)}${this.sec("nav", "Cómo moverse", `<small><b>Mouse</b><br>Arrastrar: desplazarse<br>Rueda, doble clic o botón derecho: acercar y alejar<br>Mayús + arrastrar, o arrastrar con la rueda apretada: girar e inclinar</small><small><b>Dedos</b><br>Uno: desplazarse<br>Dos: pellizcar para acercar, rotarlos para girar, subirlos o bajarlos juntos para inclinar</small><small><b>Teclado</b> (tras tocar el modelo)<br>Flechas: desplazarse · Mayús + flechas: girar e inclinar<br>+ y −: zoom · N: norte arriba · U: desde arriba · R: vista inicial</small>`)}
       <label><input type="checkbox" data-a="rotulos" ${o.rotulos ? "checked" : ""}> Rótulos de planos, fallas y correlaciones</label>
       <div class="r"><button data-a="png">Imagen PNG</button><button data-a="kmz">⊕ KMZ del proyecto</button></div>`;
     b.scrollTop = y; this.pie();
@@ -937,8 +1006,8 @@ var Vista3D = {
     const eF = (p) => h.setExt((e) => ({ fallas: e.fallas.map((q) => (q.id === d.id ? { ...q, ...p } : q)) }));
     const ePl = (p) => h.setExt((e) => ({ planos: e.planos.map((q) => (q.id === d.id ? { ...q, ...p } : q)) })), eC = (p) => h.setExt((e) => ({ correlaciones: e.correlaciones.map((q) => (q.id === sel ? { ...q, ...p } : q)) }));
     const A = {
-      cerrar: () => this.cerrar(), panel: () => { this.$("v3panel").classList.toggle("shut"); this.medida(); }, xinfo: () => { this.$("v3info").hidden = true; }, fin: () => this.usar(null), mover: () => this.mover(d.v === "1"),
-      vista: () => this.m && this.vista(d.v), modo: () => { pon("modo", d.v); this.cambio(); }, amp: () => { pon("amp", Number(d.v)); this.cambio(); },
+      cerrar: () => this.cerrar(), panel: () => { this.$("v3panel").classList.toggle("shut"); this.medida(); }, xinfo: () => { this.$("v3info").hidden = true; }, fin: () => this.usar(null), norte: () => { if (this.c && !this.c.arrastre) this.ir({ az: 0 }); if (this.c) this.c.arrastre = false; }, inclinar: () => this.c && this.ir({ phi: this.c.controls.getPolarAngle() < 0.05 ? Math.PI / 2 - 0.5 : 0.001 }), zoom: () => this.ir({ zoom: Number(d.v) }),
+      vista: () => { if (this.m) { this.c.anim = 0; this.vista(d.v); } }, modo: () => { pon("modo", d.v); this.cambio(); }, amp: () => { pon("amp", Number(d.v)); this.cambio(); },
       tex: () => { pon("tex", d.v); this.cambio(); }, margen: () => { pon("margen", Number(d.v)); this.rehacer(true).catch((e) => this.falla(e)); },
       rotulos: () => { pon("rotulos", el.checked); this.cambio(); }, relleno: () => { pon("relleno", el.checked); this.cambio(); },
       volar: () => this.volar(d.id), ubicar: () => this.usar({ t: d.l, col: d.id, nombre: d.n }),

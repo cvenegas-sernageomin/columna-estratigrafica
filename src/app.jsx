@@ -44,6 +44,7 @@ const SAW = 58;               // pista de muestras
 const CX  = 200, CW  = 140;   // columna litológica (posición fija; ver pistas())
 const CWS = 56;                // sondaje: registro angosto de ancho constante (el grano se lee en la trama)
 const NAPW = 70;               // sondaje: espacio para el rótulo del nivel de agua
+const GRW = 64;               // barra de granulometría: 100 % = todo el ancho
 const STW = 40, BTW = 20, ITW = 34;   // estructuras, bioturbación (BI 0–6), icnofósiles
 const TXW = 440;              // ancho del texto (y las fotos) al costado
 const PHW = 80, PHH = 60;
@@ -203,6 +204,8 @@ const LITH = [
   ["gb_sed_ind_02", "Sedimento de composición indeterminada", "p-nc-i-i", "ms", "Sedimentos de composición indeterminada (CDC)"],
   // ── Fuera de la norma CDC ──
   ["fill", "Relleno antrópico", "p-fill", "cs", "Depósitos antrópicos"],
+  // ── Roca reconocida, sin tipo determinado (v5.11) ──
+  ["rock_undiff", "Roca sin diferenciar", "p-rockund", "coherent", "Roca sin diferenciar"],
   // ── Cubierto / sin afloramiento ──
   ["covered",      "Tapado / cubierto (sin afloramiento)", "p-covered", "coherent", "Cubierto / sin afloramiento"],
 ];
@@ -648,6 +651,47 @@ const cWid = t => t==="erosive" ? 2 : 1.5;
 const cDash = t => t==="gradational" ? "5,4" : "none";
 
 // ═══════════════════════════════════════════════════════════════
+// GRANULOMETRÍA (v5.11): dato opcional de una unidad no litificada. Grava, arena y finos
+// en % de la fracción bajo 3"; los bolones van aparte. Nada se completa ni se corrige.
+// ═══════════════════════════════════════════════════════════════
+const GRANULO = [["grava", "Grava", "#8A7355"], ["arena", "Arena", "#E6BE55"], ["fino", "Finos", "#6F93AE"]];
+const GRAN_ORIGEN = [["ensayo", "Ensayo de laboratorio"], ["perfil", "Ensayo rotulado en un perfil"],
+  ["terreno", "Estimación en terreno"], ["descripción", "Descripción de la ficha"]];
+const GRAN_CSV = { bol: "granBolones", grava: "granGrava", arena: "granArena", fino: "granFinos",
+  tmaxGrava: "granTmaxGrava", tmaxBolon: "granTmaxBolon", origen: "granOrigen", fuente: "granFuente" };
+const numPct = v => {
+  const n = parseFloat(String(v ?? "").replace(",", "."));
+  return isFinite(n) && n >= 0 && n <= 100 ? n : null;
+};
+const txtPct = n => String(Math.round(n * 10) / 10).replace(".", ",");
+// Deja solo los campos con dato; null si no hay ninguno (origen y fuente solos no cuentan)
+function normGranulo(g) {
+  if (!g || typeof g !== "object") return null;
+  const o = {};
+  ["bol", "grava", "arena", "fino"].forEach(k => { const n = numPct(g[k]); if (n != null) o[k] = n; });
+  ["tmaxGrava", "tmaxBolon"].forEach(k => { const t = String(g[k] ?? "").trim(); if (t) o[k] = t.slice(0, 40); });
+  if (!Object.keys(o).length) return null;
+  if (GRAN_ORIGEN.some(q => q[0] === g.origen)) o.origen = g.origen;
+  if (String(g.fuente ?? "").trim()) o.fuente = String(g.fuente).trim().slice(0, 200);
+  return o;
+}
+// Sin ensayo de laboratorio la barra va en color claro
+const granTenue = g => g.origen !== "ensayo" && g.origen !== "perfil";
+const conBarra = u => !!u.granulo && GRANULO.some(([k]) => numPct(u.granulo[k]) != null);
+const sumaGran = g => GRANULO.reduce((t, [k]) => t + (numPct(g && g[k]) || 0), 0);
+// Matriz = arena + finos (bajo malla N° 4); solo en capas de grava o más gruesas y con las tres fracciones
+const matrizGran = (g, lito) => /^(gravel|boulders|cobbles?|conglom|breccia)/.test(lito || "") && g && GRANULO.every(([k]) => numPct(g[k]) != null) ? numPct(g.arena) + numPct(g.fino) : null;
+function textoGranulo(g) {
+  if (!(g = normGranulo(g))) return "";
+  const p = GRANULO.filter(([k]) => g[k] != null).map(([k, n]) => `${n} ${txtPct(g[k])}`);
+  const t = p.length ? [p.join(" · ") + " %"] : [];
+  if (g.bol != null) t.push(`${t.length ? "bolones" : "Bolones"} ${txtPct(g.bol)} %`);
+  const m = [g.tmaxGrava && `grava ${g.tmaxGrava}`, g.tmaxBolon && `bolones ${g.tmaxBolon}`].filter(Boolean);
+  if (m.length) t.push(`Tmáx ${m.join(", ")}`);
+  return t.join(" · ") + (p.length && g.origen === "terreno" ? " (estimado en terreno)" : p.length && g.origen && g.origen !== "descripción" ? " (ensayo)" : "");
+}
+
+// ═══════════════════════════════════════════════════════════════
 // CSV UTILITIES
 // ═══════════════════════════════════════════════════════════════
 const CSV_HEADERS = ["thickness","lithology","lithology2","lithoRatio","color","grainSize","structures",
@@ -655,7 +699,8 @@ const CSV_HEADERS = ["thickness","lithology","lithology2","lithoRatio","color","
   "age","formation","rumbo","manteo","dirBuz","azTraza","dh","deltaH","signChoice",
   "thicknessMode","interpLi1MinCm","interpLi1MaxCm","interpLi2MinCm","interpLi2MaxCm","beddingTrend",
   "modTechoType","modTechoCm","modTechoNotes","modMuroType","modMuroCm","modMuroNotes",
-  "bioturbIndex","traceIchnos"];
+  "bioturbIndex","traceIchnos",
+  "granBolones","granGrava","granArena","granFinos","granTmaxGrava","granTmaxBolon","granOrigen","granFuente"];
 
 // Bloque de referencia (líneas "#", ignoradas al importar) con todos los códigos
 // de litología aceptados en "lithology" / "lithology2", agrupados como en el picker.
@@ -742,6 +787,7 @@ function generateCsv(units, meta, samples) {
       bioturbIndex:  u.bioturbIndex != null ? u.bioturbIndex : "",
       traceIchnos:   (u.traceIchnos || []).join(";"),
     };
+    Object.keys(GRAN_CSV).forEach(k => { map[GRAN_CSV[k]] = u.granulo?.[k] ?? ""; });
     return esc(map[h]);
   }).join(","));
   const body = [CSV_HEADERS.join(","), ...rows].join("\n");
@@ -1740,6 +1786,10 @@ function SvgDefs({ totalH, spx, pre = "" }) {
         <circle cx="4" cy="13" r="1" fill="#55504A"/>
       </pattern>
 
+      <pattern id="p-rockund" width="30" height="26" patternUnits="userSpaceOnUse">
+        <rect width="30" height="26" fill="#C9C3CC"/>
+        <path d="M0,7 L9,4 L17,9 L30,7 M9,4 L7,-1 M17,9 L14,18 L22,26 M14,18 L0,20 M30,20 L23,17 L14,18 M7,25 L6,19.3" fill="none" stroke="#5F5866" strokeWidth=".9" strokeLinejoin="round"/>
+      </pattern>
       <pattern id="p-covered" width="10" height="10" patternUnits="userSpaceOnUse">
         <rect width="10" height="10" fill="#E6E1D6"/>
         <line x1="-5" y1="5" x2="5" y2="-5" stroke="#9C9080" strokeWidth="1.1"/>
@@ -1813,6 +1863,7 @@ function pistas(units, samples, sondaje, conAgua) {
   P.x0 = x - 10;
   let r = CX + (sondaje ? CWS + (conAgua ? NAPW : 0) : CW);
   const der = (k, w, hay) => { if (hay) { P[k] = r + 5; r = P[k] + w; } };
+  der("gran", GRW, con(conBarra));
   der("estr", STW, con(u => (u.structSymbols || []).some(findS)));
   der("bi",   BTW, con(u => u.bioturbIndex != null));
   der("icno", ITW, con(u => (u.traceIchnos || []).some(findI)));
@@ -1859,6 +1910,7 @@ function etiquetas(units, cumH, spx, P) {
     if (u.environment)   mas(`Ambiente: ${u.environment}`, { c: T.green });
     if (u.paleocurrent)  mas(`Paleocorriente: ${u.paleocurrent}`, { c: T.rustDk });
     if (u.weathering && u.weathering !== "fresco") mas(`Meteorización: ${u.weathering}`);
+    if (u.granulo)       mas(textoGranulo(u.granulo), { c: T.text });
     if (u.notes)         mas(`Nota: ${u.notes}`);
     const caben = Math.max(1, Math.floor(hpx / ALTO_LINEA)), lineas = ln.slice(0, caben);
     if (ln.length > caben && caben > 1) {
@@ -2166,6 +2218,7 @@ const DF = {
   photo: null, photoCaption: "",
   modTecho: null, modMuro: null,
   bioturbIndex: null, traceIchnos: [],
+  granulo: null,
 };
 const DEFAULT_META = {
   project: "", locality: "", author: "", date: "",
@@ -2194,6 +2247,7 @@ function normUnits(arr) {
       bioturbIndex:  u.bioturbIndex != null ? Math.min(6, Math.max(0, parseInt(u.bioturbIndex, 10) || 0)) : null,
       contactBottom: CONTACT_ALIAS[u.contactBottom] || u.contactBottom || DF.contactBottom,
       environment:   LEGACY_ENV_ALIAS[u.environment] || u.environment || "",
+      granulo:       normGranulo(u.granulo),
     };
   }).filter(u => u.thickness > 0);
 }
@@ -2370,6 +2424,11 @@ function ColumnaEstratigrafica() {
       strokeWidth={cWid(c)} strokeDasharray={cDash(c)} />, n])],
     ["Litologías", LITH.filter(l => units.some(u => u.lithoId === l[0] || u.lithoId2 === l[0])).map(l => [l[0],
       l[0] === "covered" ? <path d="M0,0 h28 v15 h-28 z L28,15 M28,0 L0,15" fill="#fff" stroke={T.text3} strokeWidth=".9" /> : trama(l[2]), l[1]])],
+    ["Granulometría (% bajo 3\"; los bolones van aparte)", !units.some(conBarra) ? [] : [
+      ...GRANULO.map(([k, n, c]) => [k, <rect width="28" height="15" fill={c} stroke={T.ink} strokeWidth=".7" />, n]),
+      ...(units.some(u => conBarra(u) && granTenue(u.granulo)) ? [["tenue", <g>{GRANULO.map(([k, , c], i) =>
+        <rect key={k} x={i * 28 / 3} width={28 / 3} height="15" fill={c} fillOpacity=".45" />)}
+        <rect width="28" height="15" fill="none" stroke={T.ink} strokeWidth=".7" /></g>, "color claro: sin ensayo"]] : [])]],
     ["Modificadores de zona", MOD_TYPES.filter(m => units.some(u => u.modTecho?.type === m[0] || u.modMuro?.type === m[0]))
       .map(m => [m[0], trama(m[2], 0.72), m[1]])],
     ["Estructuras", STRUCTS.filter(s => units.some(u => (u.structSymbols || []).includes(s[0])))
@@ -2517,7 +2576,7 @@ function ColumnaEstratigrafica() {
   const doAdd = () => {
     if (thicknessBlocked()) return;
     const t = realFor(f);
-    const nueva = { ...f, id: `u${nextId++}`, uid: newUid(), thickness: t };
+    const nueva = { ...f, granulo: normGranulo(f.granulo), id: `u${nextId++}`, uid: newUid(), thickness: t };
     setUnits(p => esSondaje ? [nueva, ...p] : [...p, nueva]);
     // Repite ciertos campos cómodos en la nueva unidad, y precarga azTraza con el azimut UTM
     setF(p => ({ ...DF, lithoId: p.lithoId, grainSize: p.grainSize,
@@ -2530,7 +2589,7 @@ function ColumnaEstratigrafica() {
   const doSave = () => {
     if (thicknessBlocked()) return;
     const t = realFor(f);
-    setUnits(p => p.map(u => u.id === editId ? { ...f, id: editId, thickness: t } : u));
+    setUnits(p => p.map(u => u.id === editId ? { ...f, granulo: normGranulo(f.granulo), id: editId, thickness: t } : u));
     setEditId(null); setF(DF);
   };
   const doEdit   = u => {
@@ -2632,6 +2691,7 @@ function ColumnaEstratigrafica() {
         traceIchnos: r.traceIchnos
           ? r.traceIchnos.split(";").map(s => s.trim()).filter(s => ICHNO_TYPES.some(x => x[0] === s))
           : [],
+        granulo: normGranulo(Object.fromEntries(Object.entries(GRAN_CSV).map(([k, h]) => [k, r[h]]))),
       };
     }).filter(Boolean);
     if (parsed.length === 0) { showToast("⚠ No se encontraron filas válidas"); return; }
@@ -2828,7 +2888,7 @@ function ColumnaEstratigrafica() {
   Vista3D.host = {
     cols: () => todas.map((c, i) => ({ ...c, nombre: nombreCol(c, i) })), activa: () => activeId,
     ext: () => ext, setExt, corrSel: () => corrSel, setCorrSel, tocar: tocarContacto, ubicar: ubicarPunto,
-    aWgs: puntoWgs, aUtm: wgs84ToUtm, rumbo: parseRumbo, litologia: nombreLito,
+    aWgs: puntoWgs, aUtm: wgs84ToUtm, rumbo: parseRumbo, litologia: nombreLito, granulo: u => textoGranulo(u.granulo),
     textura: (us, sond) => texturaColumna(us, edgeStyle, sond), toast: showToast, idbGet, idbTx,
     descargar: downloadBlob, kmz: (n, e) => downloadBlob(n, makeKmz(e)),
     cerrar: () => setModo(m => m === "3d" ? "" : m), panel2d: () => setModo("panel"),
@@ -3361,6 +3421,43 @@ function ColumnaEstratigrafica() {
               )}
             </div>
 
+            <details key={`gr${editId || "n"}`} open={!!f.granulo && !!editId} style={{ borderTop: `1px solid ${T.border}`, paddingTop: 8 }}>
+              <summary style={{ fontSize: 12.5, color: T.indigo, cursor: "pointer", fontFamily: SANS, userSelect: "none" }}>
+                Proporción de grava, arena y finos</summary>
+              <div style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) minmax(0,1fr)", gap: 8, marginTop: 8 }}>
+                {[["grava", "Grava (%)"], ["arena", "Arena (%)"], ["fino", "Finos (%)"], ["bol", "Bolones (%), aparte"]].map(([k, n]) => (
+                  <label key={k} style={lblStyle}>{n}
+                    <input type="text" inputMode="decimal" value={f.granulo?.[k] ?? ""} style={inputStyle}
+                      onChange={e => ff("granulo", { ...(f.granulo || {}), [k]: e.target.value })} />
+                  </label>))}
+                {[["tmaxGrava", "Tamaño máx. grava", '3"'], ["tmaxBolon", "Tamaño máx. bolones", '8"']].map(([k, n, p]) => (
+                  <label key={k} style={lblStyle}>{n}
+                    <input type="text" placeholder={p} value={f.granulo?.[k] ?? ""} style={inputStyle}
+                      onChange={e => ff("granulo", { ...(f.granulo || {}), [k]: e.target.value })} />
+                  </label>))}
+              </div>
+              <label style={{ ...lblStyle, marginTop: 8 }}>Origen del dato
+                <select value={f.granulo?.origen || ""} style={inputStyle}
+                  onChange={e => ff("granulo", { ...(f.granulo || {}), origen: e.target.value })}>
+                  <option value="">Sin indicar</option>
+                  {GRAN_ORIGEN.map(([v, n]) => <option key={v} value={v}>{n}</option>)}
+                </select>
+              </label>
+              <label style={{ ...lblStyle, marginTop: 8 }}>Fuente
+                <input type="text" placeholder="Informe, página o muestra" value={f.granulo?.fuente || ""} style={inputStyle}
+                  onChange={e => ff("granulo", { ...(f.granulo || {}), fuente: e.target.value })} />
+              </label>
+              {matrizGran(f.granulo, f.lithoId) != null && (
+                <p style={{ margin: "8px 0 0", fontSize: 12.5, color: T.text2, fontFamily: SANS }}>
+                  Matriz (arena + finos, bajo malla N° 4), calculada: {txtPct(matrizGran(f.granulo, f.lithoId))} % de la fracción bajo 3"</p>)}
+              {sumaGran(f.granulo) > 0 && Math.abs(sumaGran(f.granulo) - 100) > 1 && (
+                <p style={{ margin: "8px 0 0", fontSize: 12.5, color: T.danger, fontFamily: SANS }}>
+                  Grava, arena y finos suman {txtPct(sumaGran(f.granulo))} %, no 100 %. Se guarda igual.</p>)}
+              {["bol", "grava", "arena", "fino"].some(k => String(f.granulo?.[k] ?? "").trim() && numPct(f.granulo[k]) == null) && (
+                <p style={{ margin: "8px 0 0", fontSize: 12.5, color: T.danger, fontFamily: SANS }}>
+                  Hay un porcentaje que no es un número entre 0 y 100: no se guardará.</p>)}
+            </details>
+
             <div style={secStyle}>· Crono / Litoestratigrafía ·</div>
 
             <label style={lblStyle}>Edad (cronoestratigrafía)
@@ -3844,7 +3941,7 @@ function ColumnaEstratigrafica() {
 
                 {/* Encabezados: todos en la misma línea y con el mismo estilo */}
                 {[[P.edad, AGW, "Edad"], [P.fm, FMW, "Fm."], [P.muestras, SAW, "Muestras"],
-                  [P.estr, STW, "Estruct."], [P.bi, BTW, "BI"], [P.icno, ITW, "Icnof."]]
+                  [P.gran, GRW, "Granulom."], [P.estr, STW, "Estruct."], [P.bi, BTW, "BI"], [P.icno, ITW, "Icnof."]]
                   .filter(q => q[0] != null).map(([x, w, t]) => (
                     <g key={t}>
                       <text x={x + w / 2} y={MT - 8} textAnchor="middle" style={cabecera}>{t}</text>
@@ -3943,6 +4040,26 @@ function ColumnaEstratigrafica() {
                       );
                     })}
                   </g>)}
+
+                {/* Granulometría: grava, arena y finos. Si suman menos de 100 queda el hueco; si suman más, se ajusta al ancho */}
+                {P.gran != null && units.map((u, i) => {
+                  if (!conBarra(u)) return null;
+                  const g = u.granulo, topY = yOf(cumH[i] + u.thickness), hpx = u.thickness * SPX;
+                  const k = GRW / Math.max(100, sumaGran(g));
+                  let x = P.gran;
+                  return (
+                    <g key={`${u.id}gr`}>
+                      <title>{textoGranulo(g)}</title>
+                      {GRANULO.map(([c, , col]) => {
+                        const w = (numPct(g[c]) || 0) * k, x0 = x;
+                        x += w;
+                        return w > 0 && <rect key={c} x={x0} y={topY} width={w} height={Math.max(1, hpx)}
+                          fill={col} fillOpacity={granTenue(g) ? 0.45 : 1} />;
+                      })}
+                      <path d={`M${P.gran},${topY} h${GRW} M${P.gran},${topY + hpx} h${GRW}`} stroke={T.text3} strokeWidth=".6" />
+                    </g>
+                  );
+                })}
 
                 {/* Índice de bioturbación */}
                 {P.bi != null && (

@@ -23,6 +23,12 @@ Ficha en memoria: `proyecto-columna-estratigrafica`.
 ## Modo sondaje (v5.5, pedido de Carlos)
 - `meta.modo="sondaje"`: las unidades se guardan igual (base → techo); cambian escala, rótulos, lista y dónde se agregan. `meta.cotaBoca` deriva `meta.elevation` (la que usan 3D y KMZ). `meta.napa`/`napaFecha` dibujan el nivel de agua. Las muestras guardan `prof` y `height` se recalcula.
 
+## Proporción de grava, arena y finos (v5.11, pedido de Carlos)
+- Campo opcional por unidad `granulo {bol, grava, arena, fino, tmaxGrava, tmaxBolon, origen, fuente}`; pista `gran` solo si hay datos, color claro = sin ensayo. Porcentajes de la fracción bajo 3"; bolones aparte. Avisa si no suma 100, no corrige.
+- «Matriz (arena + finos)» es calculada y solo se muestra en gravas, conglomerados, brechas y megaclástico. No deducir clasto o matriz soportado.
+- Litología `rock_undiff` («Roca sin diferenciar», pedida por Carlos el 29-12-2026): roca reconocida sin tipo determinado; distinta de `covered`. Las versiones anteriores a la 5.11 no la conocen.
+- CSV: 8 columnas `gran…` al final. Una columna sin `granulo` debe dibujarse igual que en v5.10.
+
 ## Proyecto, correlaciones y 3D (v5)
 - Proyecto = varias columnas + `ext {correlaciones, planos, fallas, vista}`. IndexedDB `columna-estratigrafica`/`estado`: claves `proyecto`, `col:<id>`, `demPropio`; `actual` es la de v4.5 (se migra y no se borra).
 - **`uid` de unidad es permanente** (el `id` se regenera al abrir). Una correlación guarda `{uid, lado}` por columna, nunca una altura. Toda unidad nueva o importada necesita `uid`.
@@ -44,5 +50,5 @@ Verificar con `curl` que `sw.js` publicado tenga el `columna-<timestamp>` del bu
 ## Sondajes en 3D (v5.7: bajo el relieve translúcido)
 En `vista3d.js` las columnas con `meta.modo="sondaje"` cuelgan desde `cotaBoca`: `c.b[2]` sigue siendo la base real y `c.dz` es el alza solo de dibujo.
 
-## Girar y mover en 3D (v5.10)
-`Vista3D.mover(si)` cambia lo que hace arrastrar (izquierdo o un dedo) entre girar y desplazar; siempre abre en girar. OrbitControls pone `cursor:auto` en línea: el cursor de mano necesita `!important`.
+## Navegación 3D como Google Earth
+`Vista3D.navegar()` configura OrbitControls (izquierdo desplaza, rueda apretada o Mayús gira, derecho zoom) y reemplaza métodos internos (`_panUp`, `_handleMouse*Dolly`): revisarlos si se actualiza Three.js. `ir()` anima la cámara. OrbitControls pone `cursor:auto` en línea: el cursor necesita `!important`.
