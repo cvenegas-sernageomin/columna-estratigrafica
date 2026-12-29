@@ -190,7 +190,7 @@
     <div class="pt-marca">Editor de campo</div>
     <div class="pt-nombre"><span>Columna</span> <i>Estratigráfica</i></div>
     <div class="pt-lema">Del afloramiento al papel, capa por capa</div>
-    <span class="pt-ver">v5.16</span>
+    <span class="pt-ver">v5.17</span>
   </div>
   <div class="pt-dato"><b>¿Sabías que…?</b><span id="pt-dato-texto">Las unidades se ingresan de base a techo, en el mismo orden en que se depositaron.</span></div>
   <svg class="pt-escena" viewBox="0 0 300 300" preserveAspectRatio="xMidYMax slice" aria-hidden="true" focusable="false">
@@ -7645,7 +7645,7 @@ const cDash = t => t==="gradational" ? "5,4" : "none";
 
 // ═══════════════════════════════════════════════════════════════
 // GRANULOMETRÍA (v5.11): dato opcional de una unidad no litificada. Grava, arena y finos
-// en % de la fracción bajo 3"; los bolones van aparte. Nada se completa ni se corrige.
+// en % de la fracción bajo 7,6 cm; los bolones van aparte. Nada se completa ni se corrige.
 // ═══════════════════════════════════════════════════════════════
 const GRANULO = [["grava", "Grava", "#8A7355"], ["arena", "Arena", "#E6BE55"], ["fino", "Finos", "#6F93AE"]];
 const GRAN_ORIGEN = [["ensayo", "Ensayo de laboratorio"], ["perfil", "Ensayo rotulado en un perfil"],
@@ -8762,6 +8762,9 @@ function SvgDefs({ totalH, spx, pre = "" }) {
       <pattern id="p-nc-s-g" width="24" height="24" patternUnits="userSpaceOnUse"><rect width="24" height="24" fill="#F4D9E6"/><circle cx="6" cy="6" r="3.6" fill="none" stroke="#4A4034" strokeWidth=".8"/><circle cx="17" cy="16" r="4" fill="none" stroke="#4A4034" strokeWidth=".8"/><path d="M15,9 h6 M18,6 v6" fill="none" stroke="#4A4034" strokeWidth=".8"/></pattern>
       <pattern id="p-nc-s-i" width="24" height="24" patternUnits="userSpaceOnUse"><rect width="24" height="24" fill="#F4D9E6"/><circle cx="5" cy="5" r="0.8" fill="#4A4034" stroke="#4A4034" strokeWidth=".8"/><circle cx="17" cy="17" r="0.8" fill="#4A4034" stroke="#4A4034" strokeWidth=".8"/><path d="M15,9 h6 M18,6 v6" fill="none" stroke="#4A4034" strokeWidth=".8"/></pattern>
       <pattern id="p-nc-s-l" width="24" height="24" patternUnits="userSpaceOnUse"><rect width="24" height="24" fill="#F4D9E6"/><path d="M2,6 h5 M13,17 h5" fill="none" stroke="#4A4034" strokeWidth=".8"/><circle cx="16" cy="5" r="0.7" fill="#4A4034" stroke="#4A4034" strokeWidth=".8"/><path d="M15,9 h6 M18,6 v6" fill="none" stroke="#4A4034" strokeWidth=".8"/></pattern>
+      <pattern id="p-pomez" width="34" height="30" patternUnits="userSpaceOnUse">
+        <path d="M5,6 l5,-3 l5,2 l1,5 l-6,2 l-5,-2 z M22,20 l4,-3 l5,2 l0,5 l-6,2 z" fill="#FFFFFF" stroke="#4A1530" strokeWidth=".9" strokeLinejoin="round" />
+      </pattern>
       <pattern id="p-nc-v-a" width="24" height="24" patternUnits="userSpaceOnUse"><rect width="24" height="24" fill="#D9CBE3"/><circle cx="4" cy="5" r="0.9" fill="#4A4034" stroke="#4A4034" strokeWidth=".8"/><circle cx="13" cy="12" r="0.9" fill="#4A4034" stroke="#4A4034" strokeWidth=".8"/><circle cx="19" cy="4" r="0.9" fill="#4A4034" stroke="#4A4034" strokeWidth=".8"/><circle cx="6" cy="18" r="0.9" fill="#4A4034" stroke="#4A4034" strokeWidth=".8"/><path d="M16,8 l2,4 l2,-4" fill="none" stroke="#4A4034" strokeWidth=".8"/></pattern>
       <pattern id="p-nc-v-b" width="24" height="24" patternUnits="userSpaceOnUse"><rect width="24" height="24" fill="#D9CBE3"/><circle cx="9" cy="9" r="7" fill="none" stroke="#4A4034" strokeWidth=".8"/><circle cx="18" cy="19" r="4" fill="none" stroke="#4A4034" strokeWidth=".8"/><path d="M16,8 l2,4 l2,-4" fill="none" stroke="#4A4034" strokeWidth=".8"/></pattern>
       <pattern id="p-nc-v-c" width="24" height="24" patternUnits="userSpaceOnUse"><rect width="24" height="24" fill="#D9CBE3"/><path d="M2,6 h9 M12,17 h9" fill="none" stroke="#4A4034" strokeWidth=".8"/><path d="M16,8 l2,4 l2,-4" fill="none" stroke="#4A4034" strokeWidth=".8"/></pattern>
@@ -8929,14 +8932,21 @@ function etiquetas(units, cumH, spx, P) {
 // La usan el editor, la textura del 3D y el panel de correlación. Dibuja desde
 // (CX, MT); `pre` distingue el recorte cuando hay varias columnas en la página.
 // ═══════════════════════════════════════════════════════════════
-// Pumicita (pedido de Carlos): el nivel que la menciona en su descripción va en rosado;
-// más claro si solo son lentes, bolsones o restos, e intermedio si declara origen piroclástico sin nombrarla.
+// Material volcánico (pedido de Carlos): el nivel cuya descripción menciona pumicita va en rosado; más claro si solo son
+// lentes, bolsones o restos; intermedio si declara origen piroclástico o si la nota parte con «MATERIAL VOLCÁNICO: …».
+// Una «roca volcánica» suelta en el texto no basta: puede ser la composición de los clastos.
 const ROSA = "#EC407A";
 function pumicita(u) {
   const t = String(u.notes || ""), i = t.search(/p[uo]m[ií]c[ií]t|pumita/i);
-  if (i < 0) return /origen[^.,;]{0,20}piro(cl|pl)|ceniza volc/i.test(t) ? 0.42 : 0;   // origen declarado, sin nombrar pumicita
+  if (i < 0) {
+    const m = t.match(/^MATERIAL VOLCÁNICO: ([^.]*)/);
+    if (m) return /^(contiene|lentes|restos)/.test(m[1]) ? 0.22 : 0.42;
+    return /origen[^.,;]{0,20}piro(cl|pl)|ceniza volc/i.test(t) ? 0.42 : 0;   // origen declarado, sin nombrar pumicita
+  }
   return /(lentes?|bolsones|residuos|pintitas|inicio de|transici[oó]n)[^.,;]{0,30}$/i.test(t.slice(0, i)) ? 0.22 : 0.65;
 }
+// Fragmentos de pómez, dibujados sobre el rosado
+const conPomez = u => u.lithoId !== "covered" && pumicita(u) > 0 && /p[oó]mez|\bpiedra pome\b/i.test(u.notes || "");
 
 function ColumnaLitologica({ units, spx, edgeStyle: borde, pre = "", pista = true }) {
   const ancho = CW, edgeStyle = borde;
@@ -8974,6 +8984,7 @@ function ColumnaLitologica({ units, spx, edgeStyle: borde, pre = "", pista = tru
               const els = [];
               const maxCm = u.thickness * 100, pum = pumicita(u);
               if (pum) els.push(<rect key="pum" x={CX} y={topY} width={mw} height={hpx} fill={ROSA} fillOpacity={pum} />);
+              if (conPomez(u)) els.push(<rect key="pmz" x={CX} y={topY} width={mw} height={hpx} fill="url(#p-pomez)" />);
               if (u.modTecho?.type) {
                 const mT = MOD_TYPES.find(m => m[0] === u.modTecho.type);
                 if (mT) {
@@ -9427,14 +9438,16 @@ function ColumnaEstratigrafica() {
       strokeWidth={cWid(c)} strokeDasharray={cDash(c)} />, n])],
     ["Litologías", LITH.filter(l => units.some(u => u.lithoId === l[0] || u.lithoId2 === l[0])).map(l => [l[0],
       l[0] === "covered" ? <path d="M0,0 h28 v15 h-28 z L28,15 M28,0 L0,15" fill="#fff" stroke={T.text3} strokeWidth=".9" /> : trama(l[2]), l[1]])],
-    ["Granulometría (% bajo 3\"; los bolones van aparte)", !units.some(conBarra) ? [] : [
+    ["Granulometría (% bajo 7,6 cm; los bolones van aparte)", !units.some(conBarra) ? [] : [
       ...GRANULO.map(([k, n, c]) => [k, <rect width="28" height="15" fill={c} stroke={T.ink} strokeWidth=".7" />, n]),
       ...(units.some(u => conBarra(u) && granTenue(u.granulo)) ? [["tenue", <g>{GRANULO.map(([k, , c], i) =>
         <rect key={k} x={i * 28 / 3} width={28 / 3} height="15" fill={c} fillOpacity=".45" />)}
         <rect width="28" height="15" fill="none" stroke={T.ink} strokeWidth=".7" /></g>, "color claro: sin ensayo"]] : [])]],
-    ["Pumicita y piroclásticos (según la descripción)", [[0.65, "Pumicita"], [0.42, "Origen piroclástico (sin nombrar pumicita)"], [0.22, "Lentes o restos de pumicita"]]
-      .filter(([op]) => units.some(u => pumicita(u) === op))
-      .map(([op, n]) => [n, <rect width="28" height="15" fill={ROSA} fillOpacity={op} stroke={T.ink} strokeWidth=".7" />, n])],
+    ["Material volcánico (según la descripción)", [...[[0.65, "Pumicita"], [0.42, "Otro origen volcánico (sin nombrar pumicita)"], [0.22, "Lentes o restos de pumicita o pómez"]]
+      .filter(([op]) => units.some(u => u.lithoId !== "covered" && pumicita(u) === op))
+      .map(([op, n]) => [n, <rect width="28" height="15" fill={ROSA} fillOpacity={op} stroke={T.ink} strokeWidth=".7" />, n]),
+      ...(units.some(conPomez) ? [["pomez", <g><rect width="28" height="15" fill={ROSA} fillOpacity=".65" stroke={T.ink} strokeWidth=".7" />
+        <path d="M5,6 l4,-3 l5,2 l0,5 l-5,2 l-4,-2 z M18,8 l3,-3 l4,2 l0,4 l-5,1 z" fill="#fff" stroke="#4A1530" strokeWidth=".9" /></g>, "Con fragmentos de pómez"]] : [])]],
     ["Modificadores de zona", MOD_TYPES.filter(m => units.some(u => u.modTecho?.type === m[0] || u.modMuro?.type === m[0]))
       .map(m => [m[0], trama(m[2], 0.72), m[1]])],
     ["Estructuras", STRUCTS.filter(s => units.some(u => (u.structSymbols || []).includes(s[0])))
@@ -9995,7 +10008,7 @@ function ColumnaEstratigrafica() {
         </div>
         <div style={{ fontSize: 12.5, color: "#D9B25C", borderLeft: `1px solid ${T.gold}`,
                       paddingLeft: 16, marginLeft: 6 }}>
-          Editor de campo · v5.16
+          Editor de campo · v5.17
         </div>
         <div style={{ flex: 1 }} />
         <div style={{ display: "flex", gap: 7, flexWrap: "wrap" }}>
@@ -10436,7 +10449,7 @@ function ColumnaEstratigrafica() {
                     <input type="text" inputMode="decimal" value={f.granulo?.[k] ?? ""} style={inputStyle}
                       onChange={e => ff("granulo", { ...(f.granulo || {}), [k]: e.target.value })} />
                   </label>))}
-                {[["tmaxGrava", "Tamaño máx. grava", '3"'], ["tmaxBolon", "Tamaño máx. bolones", '8"']].map(([k, n, p]) => (
+                {[["tmaxGrava", "Tamaño máx. grava", "7,6 cm"], ["tmaxBolon", "Tamaño máx. bolones", "20 cm"]].map(([k, n, p]) => (
                   <label key={k} style={lblStyle}>{n}
                     <input type="text" placeholder={p} value={f.granulo?.[k] ?? ""} style={inputStyle}
                       onChange={e => ff("granulo", { ...(f.granulo || {}), [k]: e.target.value })} />
@@ -10455,7 +10468,7 @@ function ColumnaEstratigrafica() {
               </label>
               {matrizGran(f.granulo, f.lithoId) != null && (
                 <p style={{ margin: "8px 0 0", fontSize: 12.5, color: T.text2, fontFamily: SANS }}>
-                  Matriz (arena + finos, bajo malla N° 4), calculada: {txtPct(matrizGran(f.granulo, f.lithoId))} % de la fracción bajo 3"</p>)}
+                  Matriz (arena + finos, bajo malla N° 4, 4,75 mm), calculada: {txtPct(matrizGran(f.granulo, f.lithoId))} % de la fracción bajo 7,6 cm</p>)}
               {sumaGran(f.granulo) > 0 && Math.abs(sumaGran(f.granulo) - 100) > 1 && (
                 <p style={{ margin: "8px 0 0", fontSize: 12.5, color: T.danger, fontFamily: SANS }}>
                   Grava, arena y finos suman {txtPct(sumaGran(f.granulo))} %, no 100 %. Se guarda igual.</p>)}
