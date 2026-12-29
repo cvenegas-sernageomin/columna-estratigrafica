@@ -42,7 +42,6 @@ const SPX_MIN = 2.5, SPX_MAX = 80, FIT_TARGET = 780;
 const AGW = 34, FMW = 34;     // pistas Edad y Formación / Miembro
 const SAW = 58;               // pista de muestras
 const CX  = 200, CW  = 140;   // columna litológica (posición fija; ver pistas())
-const CWS = 56;                // sondaje en 3D: registro angosto de ancho constante (en el editor el ancho sigue el grano)
 const NAPW = 70;               // sondaje: espacio para el rótulo del nivel de agua
 const GRW = 64;               // barra de granulometría: 100 % = todo el ancho
 const STW = 40, BTW = 20, ITW = 34;   // estructuras, bioturbación (BI 0–6), icnofósiles
@@ -1936,9 +1935,9 @@ function etiquetas(units, cumH, spx, P) {
 // La usan el editor, la textura del 3D y el panel de correlación. Dibuja desde
 // (CX, MT); `pre` distingue el recorte cuando hay varias columnas en la página.
 // ═══════════════════════════════════════════════════════════════
-function ColumnaLitologica({ units, spx, edgeStyle: borde, pre = "", sondaje = false }) {
-  const ancho = sondaje ? CWS : CW, edgeStyle = sondaje ? "straight" : borde;
-  const anchoG = g => sondaje ? CWS : CW * g;          // en sondaje el ancho no depende del grano
+function ColumnaLitologica({ units, spx, edgeStyle: borde, pre = "", pista = true }) {
+  const ancho = CW, edgeStyle = borde;
+  const anchoG = g => CW * g;
   const SPX = spx;
   let acc = 0;
   const cumH = units.map(u => { const c = acc; acc += u.thickness; return c; });
@@ -1955,9 +1954,9 @@ function ColumnaLitologica({ units, spx, edgeStyle: borde, pre = "", sondaje = f
   return (
     <>
         <g clipPath={`url(#${pre}colclip)`}>
-          <rect x={CX} y={MT} width={ancho} height={totalH * SPX} fill="#FFFCF2" />
+          {pista && <rect x={CX} y={MT} width={ancho} height={totalH * SPX} fill="#FFFCF2" />}
           {/* límites fango | arena | grava */}
-          {!sondaje && [0.22, 0.79].map(g => <line key={g} x1={CX + g * CW} x2={CX + g * CW} y1={MT} y2={MT + totalH * SPX}
+          {pista && [0.22, 0.79].map(g => <line key={g} x1={CX + g * CW} x2={CX + g * CW} y1={MT} y2={MT + totalH * SPX}
             stroke={T.border} strokeWidth="0.7" strokeDasharray="1,4" />)}
           {units.map((u, i) => {
             const topY = yOf(cumH[i] + u.thickness);
@@ -2104,7 +2103,7 @@ function ColumnaLitologica({ units, spx, edgeStyle: borde, pre = "", sondaje = f
         })}
 
         {/* pista en gris; el perfil (eje, techo y base) en tinta */}
-        <rect x={CX} y={MT} width={ancho} height={totalH * SPX} fill="none" stroke={T.text3} strokeWidth="0.6" />
+        {pista && <rect x={CX} y={MT} width={ancho} height={totalH * SPX} fill="none" stroke={T.text3} strokeWidth="0.6" />}
         {units.length > 0 && (
           <path fill="none" stroke={T.ink} strokeWidth="1.6" strokeLinejoin="round"
             d={`M${bordeEn(units[units.length - 1], units.length - 1, MT)},${MT} H${CX} V${MT + totalH * SPX} H${bordeEn(units[0], 0, MT + totalH * SPX)}`} />)}
@@ -2277,13 +2276,13 @@ const nombreLito = u => findL(u.lithoId)[1]
 // Dibuja la columna litológica en un canvas (textura del 3D), con las mismas
 // tramas del editor. La proporción no representa el ancho de nada: es solo gráfica.
 async function texturaColumna(units, edgeStyle, sondaje) {
-  const ancho = sondaje ? CWS : CW;
+  const ancho = CW;
   const H = Geo3D.espesorTotal(units), alto = 700, div = document.createElement("div");
   const root = ReactDOM.createRoot(div);
   ReactDOM.flushSync(() => root.render(
     <svg xmlns="http://www.w3.org/2000/svg" width={ancho} height={alto} viewBox={`${CX} ${MT} ${ancho} ${alto}`}>
       <SvgDefs totalH={H} spx={alto / H} />
-      <ColumnaLitologica units={units} spx={alto / H} edgeStyle={edgeStyle} sondaje={sondaje} />
+      <ColumnaLitologica units={units} spx={alto / H} edgeStyle={sondaje ? "straight" : edgeStyle} pista={!sondaje} />
     </svg>));
   const xml = new XMLSerializer().serializeToString(div.firstChild);
   root.unmount();
@@ -2293,9 +2292,9 @@ async function texturaColumna(units, edgeStyle, sondaje) {
   const k = 2.8, cv = document.createElement("canvas");
   cv.width = Math.round(ancho * k); cv.height = Math.round(alto * k);
   const c = cv.getContext("2d");
-  c.fillStyle = T.card; c.fillRect(0, 0, cv.width, cv.height);
+  if (!sondaje) { c.fillStyle = T.card; c.fillRect(0, 0, cv.width, cv.height); }
   c.drawImage(img, 0, 0, cv.width, cv.height);
-  c.strokeStyle = T.ink; c.lineWidth = 6; c.strokeRect(3, 3, cv.width - 6, cv.height - 6);
+  if (!sondaje) { c.strokeStyle = T.ink; c.lineWidth = 6; c.strokeRect(3, 3, cv.width - 6, cv.height - 6); }
   return cv;
 }
 const nombreCol = (c, i) => (c.meta.locality || c.meta.project || "").trim() || `Columna ${i + 1}`;

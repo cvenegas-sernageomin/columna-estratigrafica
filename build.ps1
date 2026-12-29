@@ -24,7 +24,7 @@ $d3       = (@("geo3d.js", "dem.js", "vista3d.js") | ForEach-Object { Read-Text 
 $three    = Read-Text (Join-Path $root "vendor\3d\three.iife.min.js")
 $geotiff  = Read-Text (Join-Path $root "vendor\3d\geotiff.js")
 
-$version  = "5.13"   # se muestra en la portada y en la barra superior
+$version  = "5.14"   # se muestra en la portada y en la barra superior
 $portada  = Read-Text (Join-Path $root "src\portada.html")
 
 # .Replace() es reemplazo literal (ordinal): no interpreta $1, \, etc.

@@ -501,10 +501,10 @@ var Vista3D = {
         });
         if (seg.length <= 5 * 80) { const x = this.linea(seg, "#eafff7", 1.3); if (x) G.add(x); }
       } else {
-        const h = c.H * this.kamp(c), w = (c.sondaje ? m.ext * 0.003 : Math.max(h * tx.asp, m.ext * 0.012)) / 2000;   // sondaje: cilindro angosto, igual para todos
+        const h = c.H * this.kamp(c), w = (c.sondaje ? m.ext * 0.0042 : Math.max(h * tx.asp, m.ext * 0.012)) / 2000;   // sondaje: mismo ancho máximo para todos; la textura deja ver el perfil según el grano
         g.setAttribute("position", new T.Float32BufferAttribute([-w, 0, 0, w, 0, 0, w, 0, h / 1000, -w, 0, h / 1000], 3));
         g.setAttribute("uv", new T.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1], 2)); g.setIndex([0, 1, 2, 0, 2, 3]);
-        me = new T.Mesh(g, mat()); me.position.set(...this.K([c.b[0], c.b[1], c.b[2] + c.dz])); G.add(me); c3.postes.push(me);
+        me = new T.Mesh(g, mat()); if (c.sondaje) me.material.alphaTest = 0.05; me.position.set(...this.K([c.b[0], c.b[1], c.b[2] + c.dz])); G.add(me); c3.postes.push(me);
         if (c.sondaje) me.add(this.regla(c.H, h, w));
         G.add(this.rotulo(c.nombre, [c.b[0], c.b[1], c.b[2] + c.dz + h], { color: nom, arriba: true }));
       }
