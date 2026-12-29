@@ -190,7 +190,7 @@
     <div class="pt-marca">Editor de campo</div>
     <div class="pt-nombre"><span>Columna</span> <i>Estratigráfica</i></div>
     <div class="pt-lema">Del afloramiento al papel, capa por capa</div>
-    <span class="pt-ver">v5.14</span>
+    <span class="pt-ver">v5.15</span>
   </div>
   <div class="pt-dato"><b>¿Sabías que…?</b><span id="pt-dato-texto">Las unidades se ingresan de base a techo, en el mismo orden en que se depositaron.</span></div>
   <svg class="pt-escena" viewBox="0 0 300 300" preserveAspectRatio="xMidYMax slice" aria-hidden="true" focusable="false">
@@ -8929,6 +8929,14 @@ function etiquetas(units, cumH, spx, P) {
 // La usan el editor, la textura del 3D y el panel de correlación. Dibuja desde
 // (CX, MT); `pre` distingue el recorte cuando hay varias columnas en la página.
 // ═══════════════════════════════════════════════════════════════
+// Pumicita (pedido de Carlos): el nivel que la menciona en su descripción va en rosado;
+// más claro si solo son lentes, bolsones o restos.
+const ROSA = "#EC407A";
+function pumicita(u) {
+  const t = String(u.notes || ""), i = t.search(/p[uo]m[ií]c[ií]t|pumita/i);
+  return i < 0 ? 0 : /(lentes?|bolsones|residuos|pintitas|inicio de|transici[oó]n)[^.,;]{0,30}$/i.test(t.slice(0, i)) ? 0.28 : 0.65;
+}
+
 function ColumnaLitologica({ units, spx, edgeStyle: borde, pre = "", pista = true }) {
   const ancho = CW, edgeStyle = borde;
   const anchoG = g => CW * g;
@@ -8963,7 +8971,8 @@ function ColumnaLitologica({ units, spx, edgeStyle: borde, pre = "", pista = tru
             const mw = hasInter ? Math.max(uw, anchoG(findG(findL(u.lithoId2)[3])[2])) : uw;
             const modOverlays = (() => {
               const els = [];
-              const maxCm = u.thickness * 100;
+              const maxCm = u.thickness * 100, pum = pumicita(u);
+              if (pum) els.push(<rect key="pum" x={CX} y={topY} width={mw} height={hpx} fill={ROSA} fillOpacity={pum} />);
               if (u.modTecho?.type) {
                 const mT = MOD_TYPES.find(m => m[0] === u.modTecho.type);
                 if (mT) {
@@ -9422,6 +9431,9 @@ function ColumnaEstratigrafica() {
       ...(units.some(u => conBarra(u) && granTenue(u.granulo)) ? [["tenue", <g>{GRANULO.map(([k, , c], i) =>
         <rect key={k} x={i * 28 / 3} width={28 / 3} height="15" fill={c} fillOpacity=".45" />)}
         <rect width="28" height="15" fill="none" stroke={T.ink} strokeWidth=".7" /></g>, "color claro: sin ensayo"]] : [])]],
+    ["Pumicita (según la descripción)", [[0.65, "Pumicita"], [0.28, "Lentes o restos de pumicita"]]
+      .filter(([op]) => units.some(u => pumicita(u) === op))
+      .map(([op, n]) => [n, <rect width="28" height="15" fill={ROSA} fillOpacity={op} stroke={T.ink} strokeWidth=".7" />, n])],
     ["Modificadores de zona", MOD_TYPES.filter(m => units.some(u => u.modTecho?.type === m[0] || u.modMuro?.type === m[0]))
       .map(m => [m[0], trama(m[2], 0.72), m[1]])],
     ["Estructuras", STRUCTS.filter(s => units.some(u => (u.structSymbols || []).includes(s[0])))
@@ -9982,7 +9994,7 @@ function ColumnaEstratigrafica() {
         </div>
         <div style={{ fontSize: 12.5, color: "#D9B25C", borderLeft: `1px solid ${T.gold}`,
                       paddingLeft: 16, marginLeft: 6 }}>
-          Editor de campo · v5.14
+          Editor de campo · v5.15
         </div>
         <div style={{ flex: 1 }} />
         <div style={{ display: "flex", gap: 7, flexWrap: "wrap" }}>
