@@ -22,6 +22,7 @@ Ficha en memoria: `proyecto-columna-estratigrafica`.
 
 ## Pumicita en rosado (v5.15, pedido de Carlos)
 - `pumicita(u)` la detecta en `notes`; no cambia datos ni litología. Se dibuja en `ColumnaLitologica` (editor, 3D, panel 2D) y sale en la leyenda.
+- v5.16: origen piroclástico declarado sin nombrar pumicita va en un rosado intermedio con su propia entrada.
 
 ## Modo sondaje (v5.5, pedido de Carlos)
 - El sondaje se dibuja con el ancho según el grano: editor, SVG y PDF con la escala arriba (v5.13) y 3D con fondo transparente (v5.14), ambos pedidos por Carlos.
