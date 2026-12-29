@@ -1935,6 +1935,14 @@ function etiquetas(units, cumH, spx, P) {
 // La usan el editor, la textura del 3D y el panel de correlación. Dibuja desde
 // (CX, MT); `pre` distingue el recorte cuando hay varias columnas en la página.
 // ═══════════════════════════════════════════════════════════════
+// Pumicita (pedido de Carlos): el nivel que la menciona en su descripción va en rosado;
+// más claro si solo son lentes, bolsones o restos.
+const ROSA = "#EC407A";
+function pumicita(u) {
+  const t = String(u.notes || ""), i = t.search(/p[uo]m[ií]c[ií]t|pumita/i);
+  return i < 0 ? 0 : /(lentes?|bolsones|residuos|pintitas|inicio de|transici[oó]n)[^.,;]{0,30}$/i.test(t.slice(0, i)) ? 0.28 : 0.65;
+}
+
 function ColumnaLitologica({ units, spx, edgeStyle: borde, pre = "", pista = true }) {
   const ancho = CW, edgeStyle = borde;
   const anchoG = g => CW * g;
@@ -1969,7 +1977,8 @@ function ColumnaLitologica({ units, spx, edgeStyle: borde, pre = "", pista = tru
             const mw = hasInter ? Math.max(uw, anchoG(findG(findL(u.lithoId2)[3])[2])) : uw;
             const modOverlays = (() => {
               const els = [];
-              const maxCm = u.thickness * 100;
+              const maxCm = u.thickness * 100, pum = pumicita(u);
+              if (pum) els.push(<rect key="pum" x={CX} y={topY} width={mw} height={hpx} fill={ROSA} fillOpacity={pum} />);
               if (u.modTecho?.type) {
                 const mT = MOD_TYPES.find(m => m[0] === u.modTecho.type);
                 if (mT) {
@@ -2428,6 +2437,9 @@ function ColumnaEstratigrafica() {
       ...(units.some(u => conBarra(u) && granTenue(u.granulo)) ? [["tenue", <g>{GRANULO.map(([k, , c], i) =>
         <rect key={k} x={i * 28 / 3} width={28 / 3} height="15" fill={c} fillOpacity=".45" />)}
         <rect width="28" height="15" fill="none" stroke={T.ink} strokeWidth=".7" /></g>, "color claro: sin ensayo"]] : [])]],
+    ["Pumicita (según la descripción)", [[0.65, "Pumicita"], [0.28, "Lentes o restos de pumicita"]]
+      .filter(([op]) => units.some(u => pumicita(u) === op))
+      .map(([op, n]) => [n, <rect width="28" height="15" fill={ROSA} fillOpacity={op} stroke={T.ink} strokeWidth=".7" />, n])],
     ["Modificadores de zona", MOD_TYPES.filter(m => units.some(u => u.modTecho?.type === m[0] || u.modMuro?.type === m[0]))
       .map(m => [m[0], trama(m[2], 0.72), m[1]])],
     ["Estructuras", STRUCTS.filter(s => units.some(u => (u.structSymbols || []).includes(s[0])))

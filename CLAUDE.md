@@ -20,6 +20,9 @@ Ficha en memoria: `proyecto-columna-estratigrafica`.
 ## Sedimentos no litificados (v5.3)
 - Términos de las listas `__simplificado.csv` del CDC 2016 (`GB_SED_*NOLITIF`), agrupados por clase; `fill` (relleno antrópico) está fuera de la norma. Los `id` `gravel`, `sand`, `silt`, `clay`, `mud`, `boulders` son la clase siliciclástica: no cambiarlos (columnas guardadas). `findL` cae en `LITH[2]`: agregar litologías al final, antes de `covered`.
 
+## Pumicita en rosado (v5.15, pedido de Carlos)
+- `pumicita(u)` la detecta en `notes`; no cambia datos ni litología. Se dibuja en `ColumnaLitologica` (editor, 3D, panel 2D) y sale en la leyenda.
+
 ## Modo sondaje (v5.5, pedido de Carlos)
 - El sondaje se dibuja con el ancho según el grano: editor, SVG y PDF con la escala arriba (v5.13) y 3D con fondo transparente (v5.14), ambos pedidos por Carlos.
 - `meta.modo="sondaje"`: las unidades se guardan igual (base → techo); cambian escala, rótulos, lista y dónde se agregan. `meta.cotaBoca` deriva `meta.elevation` (la que usan 3D y KMZ). `meta.napa`/`napaFecha` dibujan el nivel de agua. Las muestras guardan `prof` y `height` se recalcula.
