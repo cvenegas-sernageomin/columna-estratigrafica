@@ -52,9 +52,9 @@
     #v3d { position: fixed; inset: 0; z-index: 60; background: #1b150e; color: #2A1F12; font: 13px/1.45 system-ui, sans-serif; overflow: hidden; }
     #v3d [hidden] { display: none !important; }
     #v3cv { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
-    #v3cv.mano { cursor: grab !important; } #v3cv.mano:active { cursor: grabbing !important; }
-    #v3mov { position: absolute; right: calc(10px + env(safe-area-inset-right)); top: calc(10px + env(safe-area-inset-top)); display: flex; flex-direction: column; gap: 5px; }
-    #v3mov button { width: 52px; padding: 4px 2px; font-size: 18px; line-height: 1.1; } #v3mov small { display: block; font-size: 11px; } #v3mov button.on { background: #2D5F4E; color: #F5E8CC; }
+    #v3cv { cursor: grab !important; outline: none; } #v3cv:active { cursor: grabbing !important; } #v3cv.mira { cursor: crosshair !important; }
+    #v3nav { position: absolute; right: calc(10px + env(safe-area-inset-right)); top: calc(10px + env(safe-area-inset-top)); display: flex; flex-direction: column; gap: 5px; }
+    #v3nav button { width: 44px; height: 44px; padding: 0; font-size: 15px; font-weight: 700; display: grid; place-items: center; } #v3nav .zz { font-size: 22px; } #v3bru { border-radius: 50% !important; touch-action: none; }
     #v3panel { position: absolute; left: calc(10px + env(safe-area-inset-left)); top: calc(10px + env(safe-area-inset-top)); width: 336px; max-width: calc(100vw - 20px); max-height: calc(100% - 62px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); display: flex; flex-direction: column; background: #F4ECD8; border: 1px solid #A87C2A; border-radius: 6px; box-shadow: 0 6px 24px rgba(0,0,0,.45); }
     #v3panel.shut { width: auto; } #v3panel.shut #v3b { display: none; }
     #v3panel .vh { display: flex; align-items: center; gap: 8px; padding: 7px 8px; background: #3A2818; color: #F5E8CC; border-radius: 5px 5px 0 0; }
@@ -83,7 +83,7 @@
     #v3msg { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); max-width: 80vw; background: rgba(27,21,14,.92); color: #F5E8CC; padding: 12px 18px; border-radius: 6px; border: 1px solid #A87C2A; text-align: center; }
     #v3msg.mal { background: #6d2114; }
     #v3pie { position: absolute; left: 0; right: 0; bottom: 0; padding: 5px 12px calc(5px + env(safe-area-inset-bottom)); background: rgba(27,21,14,.85); color: #F5E8CC; font-size: 12px; }
-    @media (max-width: 760px) { #v3mov { flex-direction: row; } #v3herr { top: calc(62px + env(safe-area-inset-top)); } #v3d button { min-height: 36px; } #v3panel { max-height: calc(72% - 20px); } }
+    @media (max-width: 760px) { #v3nav { flex-direction: row; } #v3nav .zz { display: none; } #v3herr { top: calc(62px + env(safe-area-inset-top)); } #v3d button { min-height: 36px; } #v3panel { max-height: calc(72% - 20px); } }
     @media print {
       #colsvg { width: 100% !important; height: auto !important; }
       #colsvg.una-pagina { max-height: 96vh; }
@@ -190,7 +190,7 @@
     <div class="pt-marca">Editor de campo</div>
     <div class="pt-nombre"><span>Columna</span> <i>Estratigráfica</i></div>
     <div class="pt-lema">Del afloramiento al papel, capa por capa</div>
-    <span class="pt-ver">v5.10</span>
+    <span class="pt-ver">v5.11</span>
   </div>
   <div class="pt-dato"><b>¿Sabías que…?</b><span id="pt-dato-texto">Las unidades se ingresan de base a techo, en el mismo orden en que se depositaron.</span></div>
   <svg class="pt-escena" viewBox="0 0 300 300" preserveAspectRatio="xMidYMax slice" aria-hidden="true" focusable="false">
@@ -1223,8 +1223,8 @@ var Vista3D = {
     this.on = true;
     try { Object.assign(this.op, JSON.parse(localStorage.getItem("colest.v3d") || "{}")); } catch { /* sin almacenamiento */ }
     const r = document.createElement("div");
-    r.id = "v3d"; r.innerHTML = `<canvas id="v3cv" aria-label="Columnas sobre el relieve: arrastra para girar o, con la mano, para desplazarte"></canvas>
-      <div id="v3mov" role="group" aria-label="Qué hace arrastrar"><button data-a="mover" data-v="0" title="Girar el modelo (con el botón derecho se desplaza)">⟳<small>Girar</small></button><button data-a="mover" data-v="1" title="Desplazarse por el modelo (con el botón derecho se gira)">✋<small>Mover</small></button></div>
+    r.id = "v3d"; r.innerHTML = `<canvas id="v3cv" tabindex="0" aria-label="Columnas sobre el relieve: arrastra para desplazarte; con Mayús, para girar e inclinar"></canvas>
+      <div id="v3nav" role="group" aria-label="Navegación"><button id="v3bru" data-a="norte" title="Clic: norte arriba. Arrastrar: girar e inclinar" aria-label="Brújula: norte arriba"><svg viewBox="-20 -20 40 40" width="38" height="38" aria-hidden="true"><path d="M0-18 5 0H-5Z" fill="#C0392B"/><path d="M0 18 5 0H-5Z" fill="#8B7A5E"/></svg></button><button id="v3incl" data-a="inclinar" title="Ver desde arriba o en perspectiva">2D</button><button class="zz" data-a="zoom" data-v="0.6" title="Acercar" aria-label="Acercar">+</button><button class="zz" data-a="zoom" data-v="1.67" title="Alejar" aria-label="Alejar">−</button></div>
       <div id="v3panel" class="${this.movil() ? "shut" : ""}"><div class="vh"><button data-a="panel" aria-label="Mostrar u ocultar los controles">☰</button><b>Columnas en 3D</b><button data-a="cerrar" aria-label="Volver al editor">✕</button></div><div id="v3b"></div></div>
       <div id="v3herr" hidden></div><div id="v3info" hidden></div><div id="v3msg" role="status"></div><div id="v3pie"></div>
       <input id="v3file" type="file" accept=".tif,.tiff" hidden>`;
@@ -1276,18 +1276,85 @@ var Vista3D = {
     controls.maxPolarAngle = Math.PI * 0.97; controls.addEventListener("change", () => this.dibujar());
     const ro = new ResizeObserver(() => this.medida());
     this.c = { r, scene, mundo, cam, controls, g, ro, raf: 0, rot: [], postes: [] };
-    ro.observe(this.$("v3d")); this.medida(); this.mover(false);
+    ro.observe(this.$("v3d")); this.medida(); this.navegar();
     let d = null;
     cv.addEventListener("pointerdown", (e) => { d = [e.clientX, e.clientY]; });
     cv.addEventListener("pointerup", (e) => { if (d && e.button === 0 && this.m && Math.hypot(e.clientX - d[0], e.clientY - d[1]) < 7) this.toque(e); d = null; });
     cv.addEventListener("webglcontextlost", (e) => { e.preventDefault(); if (this.on && this.c && this.c.r === r) this.msg("El navegador liberó la memoria gráfica: cierra y vuelve a abrir el 3D.", true); });
   },
-  /** qué hace arrastrar con el botón izquierdo o un dedo: girar o desplazarse (valores de THREE.MOUSE y THREE.TOUCH) */
-  mover(si) {
-    const c = this.c; if (!c) return;
-    c.controls.mouseButtons.LEFT = si ? 2 : 0; c.controls.mouseButtons.RIGHT = si ? 0 : 2; c.controls.touches.ONE = si ? 1 : 0;
-    this.$("v3cv").classList.toggle("mano", si);
-    this.$("v3mov").querySelectorAll("button").forEach((b) => { const on = (b.dataset.v === "1") === si; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); });
+  /* ---- navegación como en Google Earth ---- */
+  navegar() {
+    const c = this.c, k = c.controls, cv = this.$("v3cv"), cont = this.$("v3d"), bru = this.$("v3bru"), mano = k._panUp;
+    // valores de THREE.MOUSE (0 girar, 1 zoom, 2 desplazar) y THREE.TOUCH (1 desplazar, 3 zoom y girar); Mayús o Ctrl + izquierdo gira
+    Object.assign(k.mouseButtons, { LEFT: 2, MIDDLE: 0, RIGHT: 1 }); Object.assign(k.touches, { ONE: 1, TWO: 3 });
+    k.zoomToCursor = true; k.keyPanSpeed = 40; k.listenToKeyEvents(cv);
+    // se desplaza sobre el terreno; casi de perfil, en el plano de la pantalla (si no, no se podría subir ni bajar por un sondaje)
+    const plano = () => { k.screenSpacePanning = Math.abs(Math.PI / 2 - k.getPolarAngle()) < 0.35; };
+    for (const t of ["pointerdown", "wheel", "keydown"]) cont.addEventListener(t, plano, { capture: true, passive: true });
+    k._panUp = (d, m) => mano.call(k, k.screenSpacePanning ? d : d / Math.max(0.3, Math.abs(Math.cos(k.getPolarAngle()))), m);   // el terreno sigue al cursor
+    // al arrastrar sobre el terreno, el punto tomado queda bajo el cursor
+    let toma = null; const T = this.T, rc = new T.Raycaster();
+    const suelo = (e, z) => { const r = cv.getBoundingClientRect(); rc.setFromCamera(new T.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, 1 - ((e.clientY - r.top) / r.height) * 2), c.cam); const { origin: o, direction: v } = rc.ray, t = (z - o.z) / v.z; return t > 0 && isFinite(t) ? v.clone().multiplyScalar(t).add(o) : null; };
+    cv.addEventListener("pointerdown", (e) => { const q = !k.screenSpacePanning && this.m && this.rayo(e, [this.m.malla])[0]; toma = q ? q.point.clone() : null; });
+    for (const h of ["_handleMouseMovePan", "_handleTouchMovePan"]) {
+      const orig = k[h];
+      k[h] = (e) => {
+        const p = toma && suelo(e, toma.z);
+        if (!p || p.distanceTo(c.cam.position) > 4 * k.getDistance()) { orig.call(k, e); return; }   // cerca del horizonte se iría muy lejos
+        const v = toma.clone().sub(p); k.target.add(v); c.cam.position.add(v); k._panStart.set(e.clientX, e.clientY); k.update(); this.dibujar();
+      };
+    }
+    // botón derecho: hacia abajo acerca, hacia arriba aleja, en torno al punto donde se apretó
+    k._handleMouseDownDolly = (e) => { k._updateZoomParameters(e.clientX, e.clientY); k._dollyStart.set(e.clientX, e.clientY); };
+    k._handleMouseMoveDolly = (e) => {
+      const y = e.clientY - k._dollyStart.y; k._dollyStart.set(e.clientX, e.clientY);
+      if (y) { k[y > 0 ? "_dollyIn" : "_dollyOut"](0.99 ** Math.abs(y)); k.update(); }
+    };
+    k.addEventListener("start", () => { c.anim = 0; });
+    cv.addEventListener("mousedown", (e) => { if (e.button === 1) e.preventDefault(); });
+    cv.addEventListener("pointerdown", () => cv.focus({ preventScroll: true }));
+    cv.addEventListener("dblclick", (e) => { const q = !this.herr && this.m && this.rayo(e, [this.m.malla])[0]; if (q) this.ir({ zoom: 0.5, en: q.point }); });
+    cv.addEventListener("keydown", (e) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const f = { n: () => this.ir({ az: 0 }), u: () => this.ir({ phi: 0.001 }), r: () => { c.anim = 0; if (this.m) this.vista("obl"); }, "+": () => this.ir({ zoom: 0.6 }), "-": () => this.ir({ zoom: 1.67 }) }[e.key.toLowerCase()];
+      if (f) { e.preventDefault(); f(); }
+    });
+    // dos dedos girando entre sí: gira el modelo
+    const ded = new Map(), ang = () => { const [a, b] = [...ded.values()]; return Math.atan2(b[1] - a[1], b[0] - a[0]); };
+    cv.addEventListener("pointerdown", (e) => { if (e.pointerType === "touch") ded.set(e.pointerId, [e.clientX, e.clientY]); });
+    cv.addEventListener("pointermove", (e) => {
+      if (!ded.has(e.pointerId)) return;
+      const dos = ded.size === 2, a = dos && ang(); ded.set(e.pointerId, [e.clientX, e.clientY]);
+      if (dos) { const g = ang() - a; k.rotateLeft(-Math.atan2(Math.sin(g), Math.cos(g))); }
+    });
+    for (const t of ["pointerup", "pointercancel"]) cv.addEventListener(t, (e) => ded.delete(e.pointerId));
+    // brújula: arrastrarla gira e inclina; un clic simple deja el norte arriba
+    let p = null;
+    bru.addEventListener("pointerdown", (e) => { p = [e.clientX, e.clientY]; c.arrastre = false; bru.setPointerCapture(e.pointerId); });
+    bru.addEventListener("pointermove", (e) => {
+      if (!p || (!c.arrastre && Math.hypot(e.clientX - p[0], e.clientY - p[1]) < 5)) return;
+      c.arrastre = true; c.anim = 0; k._rotateLeft((e.clientX - p[0]) * 0.012); k.rotateUp((e.clientY - p[1]) * 0.008); p = [e.clientX, e.clientY];
+    });
+    for (const t of ["pointerup", "pointercancel"]) bru.addEventListener(t, () => { p = null; });
+  },
+  /** lleva la cámara, con una transición corta, a otro azimut (az), inclinación (phi, desde la vertical) o distancia (zoom, en torno a `en`) */
+  ir({ az, phi, zoom = 1, en }) {
+    const c = this.c; if (!c || !this.m) return;
+    const k = c.controls, t0 = k.target.clone(), a0 = k.getAzimuthalAngle(), p0 = k.getPolarAngle(), r0 = k.getDistance(), id = c.anim = {}, ini = performance.now();
+    const da = az == null ? 0 : Math.atan2(Math.sin(az - a0), Math.cos(az - a0)), dp = phi == null ? 0 : phi - p0, z = Math.min(k.maxDistance, Math.max(k.minDistance, r0 * zoom)) / r0;
+    const paso = () => {
+      if (this.c !== c || c.anim !== id) return;
+      const u = Math.min(1, (performance.now() - ini) / 300), s = u * (2 - u), q = z ** s, a = a0 + da * s, p = p0 + dp * s, r = r0 * q;
+      if (en) k.target.copy(en).lerp(t0, q);
+      c.cam.position.set(k.target.x + r * Math.sin(p) * Math.sin(a), k.target.y - r * Math.sin(p) * Math.cos(a), k.target.z + r * Math.cos(p));
+      k.update(); this.dibujar();
+      if (u < 1) requestAnimationFrame(paso); else c.anim = 0;
+    };
+    paso();
+  },
+  brujula() {
+    const k = this.c.controls; this.$("v3bru").firstChild.style.transform = `rotate(${k.getAzimuthalAngle()}rad)`;
+    const t = k.getPolarAngle() < 0.05 ? "3D" : "2D", b = this.$("v3incl"); if (b.textContent !== t) b.textContent = t;
   },
   medida() {
     const c = this.c, e = this.$("v3d");
@@ -1302,7 +1369,7 @@ var Vista3D = {
     if (!c || c.raf) return;
     c.raf = requestAnimationFrame(() => {
       c.raf = 0; if (this.c !== c) return;
-      this.girar(); this.despejar(); c.r.render(c.scene, c.cam);
+      this.brujula(); this.girar(); this.despejar(); c.r.render(c.scene, c.cam);
     });
   },
   /** los postes miran siempre a la cámara, girando sobre su eje vertical; el metraje solo se muestra si se alcanza a leer */
@@ -1922,6 +1989,7 @@ var Vista3D = {
   },
   barra() {
     const e = this.$("v3herr"), h = this.herr; if (!e) return;
+    this.$("v3cv").classList.toggle("mira", !!h);
     e.hidden = !h; e.classList.toggle("ori", !!h && h.t === "orientar"); if (!h) return;
     if (h.t === "orientar") {
       e.innerHTML = `<b>«${this.esc(h.pl.nombre)}» desde el punto</b><small id="orP"></small>
@@ -1992,7 +2060,7 @@ var Vista3D = {
     let s = "";
     if (t) {
       let a = 0; const u = t.c.units.find((q) => (a += q.thickness) >= t.h - 1e-9) || t.c.units[t.c.units.length - 1];
-      s = `<b>${this.esc(t.c.nombre)}</b><br>${this.esc(this.host.litologia(u))}${u.formation ? " · " + this.esc(u.formation) : ""}<br>${this.n(a - u.thickness, 2)}–${this.n(a, 2)} m sobre la base (${this.n(u.thickness, 2)} m)${u.notes ? `<br><i>${this.esc(u.notes)}</i>` : ""}`;
+      s = `<b>${this.esc(t.c.nombre)}</b><br>${this.esc(this.host.litologia(u))}${u.formation ? " · " + this.esc(u.formation) : ""}<br>${this.n(a - u.thickness, 2)}–${this.n(a, 2)} m sobre la base (${this.n(u.thickness, 2)} m)${this.host.granulo && this.host.granulo(u) ? `<br>${this.esc(this.host.granulo(u))}` : ""}${u.notes ? `<br><i>${this.esc(u.notes)}</i>` : ""}`;
     } else {
       const q = this.rayo(e, [m.malla, ...this.c.g.planos.children.filter((o) => o.userData.plano), ...this.c.g.fallas.children.filter((o) => o.userData.falla)])[0];
       if (!q) { this.$("v3info").hidden = true; return; }
@@ -2051,6 +2119,7 @@ var Vista3D = {
     c.controls.update(); this.dibujar();
   },
   volar(id) {
+    this.c.anim = 0;
     const c = this.c, q = this.cols.find((k) => k.id === id); if (!q || !q.ok) return;
     const p = this.K(this.punto(q, q.H / 2)); p[2] *= this.op.ve;
     const L = Math.max(q.H * this.kamp(q) * this.op.ve, this.enLadera(q) ? Math.hypot(q.lad.contactos.at(-1).x - q.b[0], q.lad.contactos.at(-1).y - q.b[1]) : 0, this.m.ext * 0.06) / 1000;
@@ -2103,7 +2172,7 @@ var Vista3D = {
       ${this.seg("modo", o.modo, [["poste", "Poste vertical"], ["ladera", "Sobre la ladera"]])}
       ${o.modo === "poste" ? `<div class="r"><span>Ampliación de la columna</span></div>${this.seg("amp", o.amp, [[0, "Auto"], [1, "1×"], [2, "2×"], [5, "5×"], [10, "10×"]])}<small>${cs.some((c) => c.sondaje) ? "Los sondajes van bajo el relieve, con la boca en la superficie; la opacidad del terreno se ajusta en «Relieve». La profundidad se amplía." : "El poste muestra espesor estratigráfico: los contactos solo quedan a su cota real a 1× y con capas horizontales."}</small>` : ""}
       ${this.sec("col", `Columnas (${cs.length})`, cols + (this.lejos ? `<small class="av">⚠ ${this.lejos} columna(s) a más de 40 km no se muestran.</small>` : ""))}
-      ${this.sec("corr", `Correlaciones (${x.correlaciones.length})`, corr)}${this.sec("pl", `Planos (${pl.length})`, planos)}${this.sec("fa", `Fallas (${x.fallas.length})`, this.panelFallas(x.fallas))}${this.sec("rel", "Relieve", rel)}
+      ${this.sec("corr", `Correlaciones (${x.correlaciones.length})`, corr)}${this.sec("pl", `Planos (${pl.length})`, planos)}${this.sec("fa", `Fallas (${x.fallas.length})`, this.panelFallas(x.fallas))}${this.sec("rel", "Relieve", rel)}${this.sec("nav", "Cómo moverse", `<small><b>Mouse</b><br>Arrastrar: desplazarse<br>Rueda, doble clic o botón derecho: acercar y alejar<br>Mayús + arrastrar, o arrastrar con la rueda apretada: girar e inclinar</small><small><b>Dedos</b><br>Uno: desplazarse<br>Dos: pellizcar para acercar, rotarlos para girar, subirlos o bajarlos juntos para inclinar</small><small><b>Teclado</b> (tras tocar el modelo)<br>Flechas: desplazarse · Mayús + flechas: girar e inclinar<br>+ y −: zoom · N: norte arriba · U: desde arriba · R: vista inicial</small>`)}
       <label><input type="checkbox" data-a="rotulos" ${o.rotulos ? "checked" : ""}> Rótulos de planos, fallas y correlaciones</label>
       <div class="r"><button data-a="png">Imagen PNG</button><button data-a="kmz">⊕ KMZ del proyecto</button></div>`;
     b.scrollTop = y; this.pie();
@@ -2127,8 +2196,8 @@ var Vista3D = {
     const eF = (p) => h.setExt((e) => ({ fallas: e.fallas.map((q) => (q.id === d.id ? { ...q, ...p } : q)) }));
     const ePl = (p) => h.setExt((e) => ({ planos: e.planos.map((q) => (q.id === d.id ? { ...q, ...p } : q)) })), eC = (p) => h.setExt((e) => ({ correlaciones: e.correlaciones.map((q) => (q.id === sel ? { ...q, ...p } : q)) }));
     const A = {
-      cerrar: () => this.cerrar(), panel: () => { this.$("v3panel").classList.toggle("shut"); this.medida(); }, xinfo: () => { this.$("v3info").hidden = true; }, fin: () => this.usar(null), mover: () => this.mover(d.v === "1"),
-      vista: () => this.m && this.vista(d.v), modo: () => { pon("modo", d.v); this.cambio(); }, amp: () => { pon("amp", Number(d.v)); this.cambio(); },
+      cerrar: () => this.cerrar(), panel: () => { this.$("v3panel").classList.toggle("shut"); this.medida(); }, xinfo: () => { this.$("v3info").hidden = true; }, fin: () => this.usar(null), norte: () => { if (this.c && !this.c.arrastre) this.ir({ az: 0 }); if (this.c) this.c.arrastre = false; }, inclinar: () => this.c && this.ir({ phi: this.c.controls.getPolarAngle() < 0.05 ? Math.PI / 2 - 0.5 : 0.001 }), zoom: () => this.ir({ zoom: Number(d.v) }),
+      vista: () => { if (this.m) { this.c.anim = 0; this.vista(d.v); } }, modo: () => { pon("modo", d.v); this.cambio(); }, amp: () => { pon("amp", Number(d.v)); this.cambio(); },
       tex: () => { pon("tex", d.v); this.cambio(); }, margen: () => { pon("margen", Number(d.v)); this.rehacer(true).catch((e) => this.falla(e)); },
       rotulos: () => { pon("rotulos", el.checked); this.cambio(); }, relleno: () => { pon("relleno", el.checked); this.cambio(); },
       volar: () => this.volar(d.id), ubicar: () => this.usar({ t: d.l, col: d.id, nombre: d.n }),
@@ -6941,6 +7010,7 @@ const SAW = 58;               // pista de muestras
 const CX  = 200, CW  = 140;   // columna litológica (posición fija; ver pistas())
 const CWS = 56;                // sondaje: registro angosto de ancho constante (el grano se lee en la trama)
 const NAPW = 70;               // sondaje: espacio para el rótulo del nivel de agua
+const GRW = 64;               // barra de granulometría: 100 % = todo el ancho
 const STW = 40, BTW = 20, ITW = 34;   // estructuras, bioturbación (BI 0–6), icnofósiles
 const TXW = 440;              // ancho del texto (y las fotos) al costado
 const PHW = 80, PHH = 60;
@@ -7100,6 +7170,8 @@ const LITH = [
   ["gb_sed_ind_02", "Sedimento de composición indeterminada", "p-nc-i-i", "ms", "Sedimentos de composición indeterminada (CDC)"],
   // ── Fuera de la norma CDC ──
   ["fill", "Relleno antrópico", "p-fill", "cs", "Depósitos antrópicos"],
+  // ── Roca reconocida, sin tipo determinado (v5.11) ──
+  ["rock_undiff", "Roca sin diferenciar", "p-rockund", "coherent", "Roca sin diferenciar"],
   // ── Cubierto / sin afloramiento ──
   ["covered",      "Tapado / cubierto (sin afloramiento)", "p-covered", "coherent", "Cubierto / sin afloramiento"],
 ];
@@ -7545,6 +7617,47 @@ const cWid = t => t==="erosive" ? 2 : 1.5;
 const cDash = t => t==="gradational" ? "5,4" : "none";
 
 // ═══════════════════════════════════════════════════════════════
+// GRANULOMETRÍA (v5.11): dato opcional de una unidad no litificada. Grava, arena y finos
+// en % de la fracción bajo 3"; los bolones van aparte. Nada se completa ni se corrige.
+// ═══════════════════════════════════════════════════════════════
+const GRANULO = [["grava", "Grava", "#8A7355"], ["arena", "Arena", "#E6BE55"], ["fino", "Finos", "#6F93AE"]];
+const GRAN_ORIGEN = [["ensayo", "Ensayo de laboratorio"], ["perfil", "Ensayo rotulado en un perfil"],
+  ["terreno", "Estimación en terreno"], ["descripción", "Descripción de la ficha"]];
+const GRAN_CSV = { bol: "granBolones", grava: "granGrava", arena: "granArena", fino: "granFinos",
+  tmaxGrava: "granTmaxGrava", tmaxBolon: "granTmaxBolon", origen: "granOrigen", fuente: "granFuente" };
+const numPct = v => {
+  const n = parseFloat(String(v ?? "").replace(",", "."));
+  return isFinite(n) && n >= 0 && n <= 100 ? n : null;
+};
+const txtPct = n => String(Math.round(n * 10) / 10).replace(".", ",");
+// Deja solo los campos con dato; null si no hay ninguno (origen y fuente solos no cuentan)
+function normGranulo(g) {
+  if (!g || typeof g !== "object") return null;
+  const o = {};
+  ["bol", "grava", "arena", "fino"].forEach(k => { const n = numPct(g[k]); if (n != null) o[k] = n; });
+  ["tmaxGrava", "tmaxBolon"].forEach(k => { const t = String(g[k] ?? "").trim(); if (t) o[k] = t.slice(0, 40); });
+  if (!Object.keys(o).length) return null;
+  if (GRAN_ORIGEN.some(q => q[0] === g.origen)) o.origen = g.origen;
+  if (String(g.fuente ?? "").trim()) o.fuente = String(g.fuente).trim().slice(0, 200);
+  return o;
+}
+// Sin ensayo de laboratorio la barra va en color claro
+const granTenue = g => g.origen !== "ensayo" && g.origen !== "perfil";
+const conBarra = u => !!u.granulo && GRANULO.some(([k]) => numPct(u.granulo[k]) != null);
+const sumaGran = g => GRANULO.reduce((t, [k]) => t + (numPct(g && g[k]) || 0), 0);
+// Matriz = arena + finos (bajo malla N° 4); solo en capas de grava o más gruesas y con las tres fracciones
+const matrizGran = (g, lito) => /^(gravel|boulders|cobbles?|conglom|breccia)/.test(lito || "") && g && GRANULO.every(([k]) => numPct(g[k]) != null) ? numPct(g.arena) + numPct(g.fino) : null;
+function textoGranulo(g) {
+  if (!(g = normGranulo(g))) return "";
+  const p = GRANULO.filter(([k]) => g[k] != null).map(([k, n]) => `${n} ${txtPct(g[k])}`);
+  const t = p.length ? [p.join(" · ") + " %"] : [];
+  if (g.bol != null) t.push(`${t.length ? "bolones" : "Bolones"} ${txtPct(g.bol)} %`);
+  const m = [g.tmaxGrava && `grava ${g.tmaxGrava}`, g.tmaxBolon && `bolones ${g.tmaxBolon}`].filter(Boolean);
+  if (m.length) t.push(`Tmáx ${m.join(", ")}`);
+  return t.join(" · ") + (p.length && g.origen === "terreno" ? " (estimado en terreno)" : p.length && g.origen && g.origen !== "descripción" ? " (ensayo)" : "");
+}
+
+// ═══════════════════════════════════════════════════════════════
 // CSV UTILITIES
 // ═══════════════════════════════════════════════════════════════
 const CSV_HEADERS = ["thickness","lithology","lithology2","lithoRatio","color","grainSize","structures",
@@ -7552,7 +7665,8 @@ const CSV_HEADERS = ["thickness","lithology","lithology2","lithoRatio","color","
   "age","formation","rumbo","manteo","dirBuz","azTraza","dh","deltaH","signChoice",
   "thicknessMode","interpLi1MinCm","interpLi1MaxCm","interpLi2MinCm","interpLi2MaxCm","beddingTrend",
   "modTechoType","modTechoCm","modTechoNotes","modMuroType","modMuroCm","modMuroNotes",
-  "bioturbIndex","traceIchnos"];
+  "bioturbIndex","traceIchnos",
+  "granBolones","granGrava","granArena","granFinos","granTmaxGrava","granTmaxBolon","granOrigen","granFuente"];
 
 // Bloque de referencia (líneas "#", ignoradas al importar) con todos los códigos
 // de litología aceptados en "lithology" / "lithology2", agrupados como en el picker.
@@ -7639,6 +7753,7 @@ function generateCsv(units, meta, samples) {
       bioturbIndex:  u.bioturbIndex != null ? u.bioturbIndex : "",
       traceIchnos:   (u.traceIchnos || []).join(";"),
     };
+    Object.keys(GRAN_CSV).forEach(k => { map[GRAN_CSV[k]] = u.granulo?.[k] ?? ""; });
     return esc(map[h]);
   }).join(","));
   const body = [CSV_HEADERS.join(","), ...rows].join("\n");
@@ -8637,6 +8752,10 @@ function SvgDefs({ totalH, spx, pre = "" }) {
         <circle cx="4" cy="13" r="1" fill="#55504A"/>
       </pattern>
 
+      <pattern id="p-rockund" width="30" height="26" patternUnits="userSpaceOnUse">
+        <rect width="30" height="26" fill="#C9C3CC"/>
+        <path d="M0,7 L9,4 L17,9 L30,7 M9,4 L7,-1 M17,9 L14,18 L22,26 M14,18 L0,20 M30,20 L23,17 L14,18 M7,25 L6,19.3" fill="none" stroke="#5F5866" strokeWidth=".9" strokeLinejoin="round"/>
+      </pattern>
       <pattern id="p-covered" width="10" height="10" patternUnits="userSpaceOnUse">
         <rect width="10" height="10" fill="#E6E1D6"/>
         <line x1="-5" y1="5" x2="5" y2="-5" stroke="#9C9080" strokeWidth="1.1"/>
@@ -8710,6 +8829,7 @@ function pistas(units, samples, sondaje, conAgua) {
   P.x0 = x - 10;
   let r = CX + (sondaje ? CWS + (conAgua ? NAPW : 0) : CW);
   const der = (k, w, hay) => { if (hay) { P[k] = r + 5; r = P[k] + w; } };
+  der("gran", GRW, con(conBarra));
   der("estr", STW, con(u => (u.structSymbols || []).some(findS)));
   der("bi",   BTW, con(u => u.bioturbIndex != null));
   der("icno", ITW, con(u => (u.traceIchnos || []).some(findI)));
@@ -8756,6 +8876,7 @@ function etiquetas(units, cumH, spx, P) {
     if (u.environment)   mas(`Ambiente: ${u.environment}`, { c: T.green });
     if (u.paleocurrent)  mas(`Paleocorriente: ${u.paleocurrent}`, { c: T.rustDk });
     if (u.weathering && u.weathering !== "fresco") mas(`Meteorización: ${u.weathering}`);
+    if (u.granulo)       mas(textoGranulo(u.granulo), { c: T.text });
     if (u.notes)         mas(`Nota: ${u.notes}`);
     const caben = Math.max(1, Math.floor(hpx / ALTO_LINEA)), lineas = ln.slice(0, caben);
     if (ln.length > caben && caben > 1) {
@@ -9063,6 +9184,7 @@ const DF = {
   photo: null, photoCaption: "",
   modTecho: null, modMuro: null,
   bioturbIndex: null, traceIchnos: [],
+  granulo: null,
 };
 const DEFAULT_META = {
   project: "", locality: "", author: "", date: "",
@@ -9091,6 +9213,7 @@ function normUnits(arr) {
       bioturbIndex:  u.bioturbIndex != null ? Math.min(6, Math.max(0, parseInt(u.bioturbIndex, 10) || 0)) : null,
       contactBottom: CONTACT_ALIAS[u.contactBottom] || u.contactBottom || DF.contactBottom,
       environment:   LEGACY_ENV_ALIAS[u.environment] || u.environment || "",
+      granulo:       normGranulo(u.granulo),
     };
   }).filter(u => u.thickness > 0);
 }
@@ -9267,6 +9390,11 @@ function ColumnaEstratigrafica() {
       strokeWidth={cWid(c)} strokeDasharray={cDash(c)} />, n])],
     ["Litologías", LITH.filter(l => units.some(u => u.lithoId === l[0] || u.lithoId2 === l[0])).map(l => [l[0],
       l[0] === "covered" ? <path d="M0,0 h28 v15 h-28 z L28,15 M28,0 L0,15" fill="#fff" stroke={T.text3} strokeWidth=".9" /> : trama(l[2]), l[1]])],
+    ["Granulometría (% bajo 3\"; los bolones van aparte)", !units.some(conBarra) ? [] : [
+      ...GRANULO.map(([k, n, c]) => [k, <rect width="28" height="15" fill={c} stroke={T.ink} strokeWidth=".7" />, n]),
+      ...(units.some(u => conBarra(u) && granTenue(u.granulo)) ? [["tenue", <g>{GRANULO.map(([k, , c], i) =>
+        <rect key={k} x={i * 28 / 3} width={28 / 3} height="15" fill={c} fillOpacity=".45" />)}
+        <rect width="28" height="15" fill="none" stroke={T.ink} strokeWidth=".7" /></g>, "color claro: sin ensayo"]] : [])]],
     ["Modificadores de zona", MOD_TYPES.filter(m => units.some(u => u.modTecho?.type === m[0] || u.modMuro?.type === m[0]))
       .map(m => [m[0], trama(m[2], 0.72), m[1]])],
     ["Estructuras", STRUCTS.filter(s => units.some(u => (u.structSymbols || []).includes(s[0])))
@@ -9414,7 +9542,7 @@ function ColumnaEstratigrafica() {
   const doAdd = () => {
     if (thicknessBlocked()) return;
     const t = realFor(f);
-    const nueva = { ...f, id: `u${nextId++}`, uid: newUid(), thickness: t };
+    const nueva = { ...f, granulo: normGranulo(f.granulo), id: `u${nextId++}`, uid: newUid(), thickness: t };
     setUnits(p => esSondaje ? [nueva, ...p] : [...p, nueva]);
     // Repite ciertos campos cómodos en la nueva unidad, y precarga azTraza con el azimut UTM
     setF(p => ({ ...DF, lithoId: p.lithoId, grainSize: p.grainSize,
@@ -9427,7 +9555,7 @@ function ColumnaEstratigrafica() {
   const doSave = () => {
     if (thicknessBlocked()) return;
     const t = realFor(f);
-    setUnits(p => p.map(u => u.id === editId ? { ...f, id: editId, thickness: t } : u));
+    setUnits(p => p.map(u => u.id === editId ? { ...f, granulo: normGranulo(f.granulo), id: editId, thickness: t } : u));
     setEditId(null); setF(DF);
   };
   const doEdit   = u => {
@@ -9529,6 +9657,7 @@ function ColumnaEstratigrafica() {
         traceIchnos: r.traceIchnos
           ? r.traceIchnos.split(";").map(s => s.trim()).filter(s => ICHNO_TYPES.some(x => x[0] === s))
           : [],
+        granulo: normGranulo(Object.fromEntries(Object.entries(GRAN_CSV).map(([k, h]) => [k, r[h]]))),
       };
     }).filter(Boolean);
     if (parsed.length === 0) { showToast("⚠ No se encontraron filas válidas"); return; }
@@ -9725,7 +9854,7 @@ function ColumnaEstratigrafica() {
   Vista3D.host = {
     cols: () => todas.map((c, i) => ({ ...c, nombre: nombreCol(c, i) })), activa: () => activeId,
     ext: () => ext, setExt, corrSel: () => corrSel, setCorrSel, tocar: tocarContacto, ubicar: ubicarPunto,
-    aWgs: puntoWgs, aUtm: wgs84ToUtm, rumbo: parseRumbo, litologia: nombreLito,
+    aWgs: puntoWgs, aUtm: wgs84ToUtm, rumbo: parseRumbo, litologia: nombreLito, granulo: u => textoGranulo(u.granulo),
     textura: (us, sond) => texturaColumna(us, edgeStyle, sond), toast: showToast, idbGet, idbTx,
     descargar: downloadBlob, kmz: (n, e) => downloadBlob(n, makeKmz(e)),
     cerrar: () => setModo(m => m === "3d" ? "" : m), panel2d: () => setModo("panel"),
@@ -9826,7 +9955,7 @@ function ColumnaEstratigrafica() {
         </div>
         <div style={{ fontSize: 12.5, color: "#D9B25C", borderLeft: `1px solid ${T.gold}`,
                       paddingLeft: 16, marginLeft: 6 }}>
-          Editor de campo · v5.10
+          Editor de campo · v5.11
         </div>
         <div style={{ flex: 1 }} />
         <div style={{ display: "flex", gap: 7, flexWrap: "wrap" }}>
@@ -10257,6 +10386,43 @@ function ColumnaEstratigrafica() {
                 </div>
               )}
             </div>
+
+            <details key={`gr${editId || "n"}`} open={!!f.granulo && !!editId} style={{ borderTop: `1px solid ${T.border}`, paddingTop: 8 }}>
+              <summary style={{ fontSize: 12.5, color: T.indigo, cursor: "pointer", fontFamily: SANS, userSelect: "none" }}>
+                Proporción de grava, arena y finos</summary>
+              <div style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) minmax(0,1fr)", gap: 8, marginTop: 8 }}>
+                {[["grava", "Grava (%)"], ["arena", "Arena (%)"], ["fino", "Finos (%)"], ["bol", "Bolones (%), aparte"]].map(([k, n]) => (
+                  <label key={k} style={lblStyle}>{n}
+                    <input type="text" inputMode="decimal" value={f.granulo?.[k] ?? ""} style={inputStyle}
+                      onChange={e => ff("granulo", { ...(f.granulo || {}), [k]: e.target.value })} />
+                  </label>))}
+                {[["tmaxGrava", "Tamaño máx. grava", '3"'], ["tmaxBolon", "Tamaño máx. bolones", '8"']].map(([k, n, p]) => (
+                  <label key={k} style={lblStyle}>{n}
+                    <input type="text" placeholder={p} value={f.granulo?.[k] ?? ""} style={inputStyle}
+                      onChange={e => ff("granulo", { ...(f.granulo || {}), [k]: e.target.value })} />
+                  </label>))}
+              </div>
+              <label style={{ ...lblStyle, marginTop: 8 }}>Origen del dato
+                <select value={f.granulo?.origen || ""} style={inputStyle}
+                  onChange={e => ff("granulo", { ...(f.granulo || {}), origen: e.target.value })}>
+                  <option value="">Sin indicar</option>
+                  {GRAN_ORIGEN.map(([v, n]) => <option key={v} value={v}>{n}</option>)}
+                </select>
+              </label>
+              <label style={{ ...lblStyle, marginTop: 8 }}>Fuente
+                <input type="text" placeholder="Informe, página o muestra" value={f.granulo?.fuente || ""} style={inputStyle}
+                  onChange={e => ff("granulo", { ...(f.granulo || {}), fuente: e.target.value })} />
+              </label>
+              {matrizGran(f.granulo, f.lithoId) != null && (
+                <p style={{ margin: "8px 0 0", fontSize: 12.5, color: T.text2, fontFamily: SANS }}>
+                  Matriz (arena + finos, bajo malla N° 4), calculada: {txtPct(matrizGran(f.granulo, f.lithoId))} % de la fracción bajo 3"</p>)}
+              {sumaGran(f.granulo) > 0 && Math.abs(sumaGran(f.granulo) - 100) > 1 && (
+                <p style={{ margin: "8px 0 0", fontSize: 12.5, color: T.danger, fontFamily: SANS }}>
+                  Grava, arena y finos suman {txtPct(sumaGran(f.granulo))} %, no 100 %. Se guarda igual.</p>)}
+              {["bol", "grava", "arena", "fino"].some(k => String(f.granulo?.[k] ?? "").trim() && numPct(f.granulo[k]) == null) && (
+                <p style={{ margin: "8px 0 0", fontSize: 12.5, color: T.danger, fontFamily: SANS }}>
+                  Hay un porcentaje que no es un número entre 0 y 100: no se guardará.</p>)}
+            </details>
 
             <div style={secStyle}>· Crono / Litoestratigrafía ·</div>
 
@@ -10741,7 +10907,7 @@ function ColumnaEstratigrafica() {
 
                 {/* Encabezados: todos en la misma línea y con el mismo estilo */}
                 {[[P.edad, AGW, "Edad"], [P.fm, FMW, "Fm."], [P.muestras, SAW, "Muestras"],
-                  [P.estr, STW, "Estruct."], [P.bi, BTW, "BI"], [P.icno, ITW, "Icnof."]]
+                  [P.gran, GRW, "Granulom."], [P.estr, STW, "Estruct."], [P.bi, BTW, "BI"], [P.icno, ITW, "Icnof."]]
                   .filter(q => q[0] != null).map(([x, w, t]) => (
                     <g key={t}>
                       <text x={x + w / 2} y={MT - 8} textAnchor="middle" style={cabecera}>{t}</text>
@@ -10840,6 +11006,26 @@ function ColumnaEstratigrafica() {
                       );
                     })}
                   </g>)}
+
+                {/* Granulometría: grava, arena y finos. Si suman menos de 100 queda el hueco; si suman más, se ajusta al ancho */}
+                {P.gran != null && units.map((u, i) => {
+                  if (!conBarra(u)) return null;
+                  const g = u.granulo, topY = yOf(cumH[i] + u.thickness), hpx = u.thickness * SPX;
+                  const k = GRW / Math.max(100, sumaGran(g));
+                  let x = P.gran;
+                  return (
+                    <g key={`${u.id}gr`}>
+                      <title>{textoGranulo(g)}</title>
+                      {GRANULO.map(([c, , col]) => {
+                        const w = (numPct(g[c]) || 0) * k, x0 = x;
+                        x += w;
+                        return w > 0 && <rect key={c} x={x0} y={topY} width={w} height={Math.max(1, hpx)}
+                          fill={col} fillOpacity={granTenue(g) ? 0.45 : 1} />;
+                      })}
+                      <path d={`M${P.gran},${topY} h${GRW} M${P.gran},${topY + hpx} h${GRW}`} stroke={T.text3} strokeWidth=".6" />
+                    </g>
+                  );
+                })}
 
                 {/* Índice de bioturbación */}
                 {P.bi != null && (
