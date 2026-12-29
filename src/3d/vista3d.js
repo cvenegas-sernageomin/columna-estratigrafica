@@ -83,7 +83,7 @@ var Vista3D = {
     scene.add(mundo); cam.up.set(0, 0, 1);
     for (const k of ["relieve", "planos", "fallas", "cols", "corr", "herr"]) mundo.add(g[k] = new T.Group());
     const controls = new T.OrbitControls(cam, cv);
-    controls.maxPolarAngle = Math.PI * 0.97; controls.addEventListener("change", () => this.dibujar());
+    controls.maxPolarAngle = Math.PI * 0.97; controls.addEventListener("change", () => { this.recorte(); this.dibujar(); });
     const ro = new ResizeObserver(() => this.medida());
     this.c = { r, scene, mundo, cam, controls, g, ro, raf: 0, rot: [], postes: [] };
     ro.observe(this.$("v3d")); this.medida(); this.navegar();
@@ -91,6 +91,22 @@ var Vista3D = {
     cv.addEventListener("pointerdown", (e) => { d = [e.clientX, e.clientY]; });
     cv.addEventListener("pointerup", (e) => { if (d && e.button === 0 && this.m && Math.hypot(e.clientX - d[0], e.clientY - d[1]) < 7) this.toque(e); d = null; });
     cv.addEventListener("webglcontextlost", (e) => { e.preventDefault(); if (this.on && this.c && this.c.r === r) this.msg("El navegador liberó la memoria gráfica: cierra y vuelve a abrir el 3D.", true); });
+  },
+  recorte() {
+    const c = this.c; if (!this.m) return;
+    const near = Math.max(0.0005, Math.min(this.m.ext / 1000 * 0.004, c.controls.getDistance() * 0.05));
+    if (Math.abs(near - c.cam.near) > near * 0.1) { c.cam.near = near; c.cam.updateProjectionMatrix(); }
+  },
+  /** la columna bajo el cursor o, si no hay, el terreno */
+  bajo(e) {
+    return this.m && (this.rayo(e, this.c.g.cols.children.filter((o) => o.userData.col))[0] || this.rayo(e, [this.m.malla])[0]);
+  },
+  /** antes de acercar, lleva el centro de giro a la profundidad de lo que hay bajo el cursor (la imagen no cambia):
+      así la distancia se mide hasta la columna y no hasta el terreno que tiene encima */
+  apuntar(e) {
+    const c = this.c, q = c && this.bajo(e); if (!q) return;
+    const v = c.cam.getWorldDirection(new this.T.Vector3()), d = q.point.clone().sub(c.cam.position).dot(v);
+    if (d > c.controls.minDistance) c.controls.target.copy(c.cam.position).addScaledVector(v, d);
   },
   /* ---- navegación como en Google Earth ---- */
   navegar() {
@@ -102,10 +118,21 @@ var Vista3D = {
     const plano = () => { k.screenSpacePanning = Math.abs(Math.PI / 2 - k.getPolarAngle()) < 0.35; };
     for (const t of ["pointerdown", "wheel", "keydown"]) cont.addEventListener(t, plano, { capture: true, passive: true });
     k._panUp = (d, m) => mano.call(k, k.screenSpacePanning ? d : d / Math.max(0.3, Math.abs(Math.cos(k.getPolarAngle()))), m);   // el terreno sigue al cursor
-    // al arrastrar sobre el terreno, el punto tomado queda bajo el cursor
+    // acercar apunta primero a lo que se está mirando: rueda, botón derecho y pellizco
+    cont.addEventListener("wheel", (e) => { if (e.target === cv) { c.anim = 0; this.apuntar(e); } }, { capture: true, passive: true });
+    const toques = new Map();
+    cont.addEventListener("pointerdown", (e) => {
+      if (e.target !== cv) return;
+      if (e.pointerType !== "touch") { if (e.button === 2) this.apuntar(e); return; }
+      if (e.isPrimary) toques.clear();
+      toques.set(e.pointerId, e);
+      if (toques.size === 2) { const [a, b] = [...toques.values()]; this.apuntar({ clientX: (a.clientX + b.clientX) / 2, clientY: (a.clientY + b.clientY) / 2 }); }
+    }, { capture: true });
+    for (const t of ["pointerup", "pointercancel"]) cont.addEventListener(t, (e) => toques.delete(e.pointerId), { capture: true });
+    // al arrastrar sobre la columna o el terreno, el punto tomado queda bajo el cursor
     let toma = null; const T = this.T, rc = new T.Raycaster();
     const suelo = (e, z) => { const r = cv.getBoundingClientRect(); rc.setFromCamera(new T.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, 1 - ((e.clientY - r.top) / r.height) * 2), c.cam); const { origin: o, direction: v } = rc.ray, t = (z - o.z) / v.z; return t > 0 && isFinite(t) ? v.clone().multiplyScalar(t).add(o) : null; };
-    cv.addEventListener("pointerdown", (e) => { const q = !k.screenSpacePanning && this.m && this.rayo(e, [this.m.malla])[0]; toma = q ? q.point.clone() : null; });
+    cv.addEventListener("pointerdown", (e) => { const q = !k.screenSpacePanning && this.bajo(e); toma = q ? q.point.clone() : null; });
     for (const h of ["_handleMouseMovePan", "_handleTouchMovePan"]) {
       const orig = k[h];
       k[h] = (e) => {
@@ -123,7 +150,7 @@ var Vista3D = {
     k.addEventListener("start", () => { c.anim = 0; });
     cv.addEventListener("mousedown", (e) => { if (e.button === 1) e.preventDefault(); });
     cv.addEventListener("pointerdown", () => cv.focus({ preventScroll: true }));
-    cv.addEventListener("dblclick", (e) => { const q = !this.herr && this.m && this.rayo(e, [this.m.malla])[0]; if (q) this.ir({ zoom: 0.5, en: q.point }); });
+    cv.addEventListener("dblclick", (e) => { const q = !this.herr && this.bajo(e); if (q) { this.apuntar(e); this.ir({ zoom: 0.4, en: q.point }); } });
     cv.addEventListener("keydown", (e) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       const f = { n: () => this.ir({ az: 0 }), u: () => this.ir({ phi: 0.001 }), r: () => { c.anim = 0; if (this.m) this.vista("obl"); }, "+": () => this.ir({ zoom: 0.6 }), "-": () => this.ir({ zoom: 1.67 }) }[e.key.toLowerCase()];
@@ -150,6 +177,7 @@ var Vista3D = {
   /** lleva la cámara, con una transición corta, a otro azimut (az), inclinación (phi, desde la vertical) o distancia (zoom, en torno a `en`) */
   ir({ az, phi, zoom = 1, en }) {
     const c = this.c; if (!c || !this.m) return;
+    if (zoom !== 1 && !en) { const r = this.$("v3cv").getBoundingClientRect(); this.apuntar({ clientX: r.left + r.width * (0.5 + c.cam.view.offsetX / -r.width), clientY: r.top + r.height / 2 }); }   // botones y teclas: lo que está al centro
     const k = c.controls, t0 = k.target.clone(), a0 = k.getAzimuthalAngle(), p0 = k.getPolarAngle(), r0 = k.getDistance(), id = c.anim = {}, ini = performance.now();
     const da = az == null ? 0 : Math.atan2(Math.sin(az - a0), Math.cos(az - a0)), dp = phi == null ? 0 : phi - p0, z = Math.min(k.maxDistance, Math.max(k.minDistance, r0 * zoom)) / r0;
     const paso = () => {
@@ -345,7 +373,7 @@ var Vista3D = {
     g.setAttribute("position", new T.BufferAttribute(pos, 3)); g.setAttribute("uv", new T.BufferAttribute(uv, 2)); g.setIndex(idx);
     m.malla = new T.Mesh(g, new T.MeshBasicMaterial({ color: 0x8a8f96, side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }));
     c.g.relieve.add(m.malla); this.alfa();
-    const e = m.ext / 1000; c.cam.near = e * 0.004; c.cam.far = e * 40; c.cam.updateProjectionMatrix(); c.controls.minDistance = e * 0.02; c.controls.maxDistance = e * 8;
+    const e = m.ext / 1000; c.cam.near = e * 0.004; c.cam.far = e * 40; c.cam.updateProjectionMatrix(); c.controls.minDistance = Math.min(e * 0.02, 0.02); this.recorte(); c.controls.maxDistance = e * 8;
   },
   opac() { return this.enterrados ? this.op.alfaS ?? 0.35 : this.op.alfa; },
   alfa() { const q = this.m && this.m.malla; if (!q) return; const a = this.opac(); q.renderOrder = this.enterrados ? 1 : 0; q.material.transparent = a < 1; q.material.opacity = a; q.material.depthWrite = a >= 1; q.material.needsUpdate = true; },

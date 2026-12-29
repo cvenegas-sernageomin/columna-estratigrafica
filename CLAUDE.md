@@ -51,4 +51,5 @@ Verificar con `curl` que `sw.js` publicado tenga el `columna-<timestamp>` del bu
 En `vista3d.js` las columnas con `meta.modo="sondaje"` cuelgan desde `cotaBoca`: `c.b[2]` sigue siendo la base real y `c.dz` es el alza solo de dibujo.
 
 ## Navegación 3D como Google Earth
+Antes de acercar, `apuntar()` lleva el centro de giro a la profundidad de la columna (o terreno) bajo el cursor, y `recorte()` ajusta `cam.near` a la distancia: sin eso, con decenas de km de recuadro (Metro) no se llega al detalle.
 `Vista3D.navegar()` configura OrbitControls (izquierdo desplaza, rueda apretada o Mayús gira, derecho zoom) y reemplaza métodos internos (`_panUp`, `_handleMouse*Dolly`): revisarlos si se actualiza Three.js. `ir()` anima la cámara. OrbitControls pone `cursor:auto` en línea: el cursor necesita `!important`.
